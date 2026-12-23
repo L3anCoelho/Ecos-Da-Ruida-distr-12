@@ -1,15 +1,15 @@
 // Opções de gráficos: guarda a escolha de cada um no navegador.
-// Carregado antes do jogo.js, que lê a resolução e o detalhe das texturas daqui.
+// Carregado antes do jogo.js, que lê a resolução e o tamanho das sombras daqui.
 const Graficos = (() => {
   'use strict';
   // escala: pixels da tela por pixel desenhado (maior = mais leve)
-  // textura: pixels por metro nas casas e no chão
+  // sombra: tamanho do mapa de sombras do sol
   // luz: 0 simples, 1 com sombras da lanterna e dos faróis, 2 também nos postes
   const NIVEIS = {
-    baixa: { nome: 'Baixa', escala: 2.4, textura: 5, sombras: false, luz: 0, fps: 30, folhas: 60 },
-    media: { nome: 'Média', escala: 1.6, textura: 7, sombras: true, luz: 1, fps: 60, folhas: 100 },
-    alta: { nome: 'Alta', escala: 1.25, textura: 10, sombras: true, luz: 2, fps: 60, folhas: 140 },
-    ultra: { nome: 'Ultra', escala: 1, textura: 14, sombras: true, luz: 2, fps: 0, folhas: 180 },
+    baixa: { nome: 'Baixa', escala: 2.4, sombra: 768, sombras: false, luz: 0, fps: 30 },
+    media: { nome: 'Média', escala: 1.6, sombra: 1024, sombras: true, luz: 1, fps: 60 },
+    alta: { nome: 'Alta', escala: 1.25, sombra: 2048, sombras: true, luz: 2, fps: 60 },
+    ultra: { nome: 'Ultra', escala: 1, sombra: 3072, sombras: true, luz: 2, fps: 0 },
   };
   let salvo = {};
   try {

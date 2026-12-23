@@ -1,0 +1,430 @@
+{
+  "cell": 144,
+  "angles": 72,
+  "pitch_degrees": 46.98,
+  "step_degrees": 5,
+  "angles_per_row": 9,
+  "families": {
+    "personagens": {
+      "file": "personagens-0.png",
+      "models": [
+        {
+          "nome": "Xavier",
+          "x": 0,
+          "y": 0,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Leandro",
+          "x": 1296,
+          "y": 0,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Mecânico",
+          "x": 2592,
+          "y": 0,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Enfermeira",
+          "x": 3888,
+          "y": 0,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Executivo",
+          "x": 0,
+          "y": 1152,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Corredora",
+          "x": 1296,
+          "y": 1152,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Feirante",
+          "x": 2592,
+          "y": 1152,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Idosa",
+          "x": 3888,
+          "y": 1152,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Carteiro",
+          "x": 0,
+          "y": 2304,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Estudante",
+          "x": 1296,
+          "y": 2304,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Pedreiro",
+          "x": 2592,
+          "y": 2304,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Motociclista",
+          "x": 3888,
+          "y": 2304,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Cozinheiro",
+          "x": 0,
+          "y": 3456,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Segurança",
+          "x": 1296,
+          "y": 3456,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Aposentado",
+          "x": 2592,
+          "y": 3456,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Jardineira",
+          "x": 3888,
+          "y": 3456,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        },
+        {
+          "nome": "Entregador",
+          "x": 0,
+          "y": 4608,
+          "apoio": [
+            72,
+            116
+          ],
+          "px_por_metro": 65
+        }
+      ],
+      "width": 5184,
+      "height": 5760
+    },
+    "veiculos": {
+      "file": "veiculos-0.png",
+      "models": [
+        {
+          "nome": "Hatch quadrado",
+          "x": 0,
+          "y": 0,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Hatch compacto",
+          "x": 1296,
+          "y": 0,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Sedã prata",
+          "x": 2592,
+          "y": 0,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Perua azul",
+          "x": 3888,
+          "y": 0,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Picape de serviço",
+          "x": 0,
+          "y": 1152,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Sedã quadrado",
+          "x": 1296,
+          "y": 1152,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Utilitário",
+          "x": 2592,
+          "y": 1152,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Cupê vinho",
+          "x": 3888,
+          "y": 1152,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Hatch azul",
+          "x": 0,
+          "y": 2304,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Picape curta",
+          "x": 1296,
+          "y": 2304,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Van antiga",
+          "x": 2592,
+          "y": 2304,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Furgão teto alto",
+          "x": 3888,
+          "y": 2304,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Van escolar",
+          "x": 0,
+          "y": 3456,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Micro-ônibus",
+          "x": 1296,
+          "y": 3456,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        },
+        {
+          "nome": "Ônibus urbano",
+          "x": 2592,
+          "y": 3456,
+          "apoio": [
+            72,
+            96
+          ],
+          "px_por_metro": 11
+        }
+      ],
+      "width": 5184,
+      "height": 4608
+    },
+    "itens": {
+      "file": "itens-0.png",
+      "models": [
+        {
+          "nome": "bastao",
+          "x": 0,
+          "y": 0,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "pistola",
+          "x": 1296,
+          "y": 0,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "lanterna",
+          "x": 2592,
+          "y": 0,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "agua",
+          "x": 3888,
+          "y": 0,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "curativo",
+          "x": 0,
+          "y": 1152,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "comida",
+          "x": 1296,
+          "y": 1152,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "municao",
+          "x": 2592,
+          "y": 1152,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        },
+        {
+          "nome": "mochila",
+          "x": 3888,
+          "y": 1152,
+          "apoio": [
+            72,
+            88
+          ],
+          "px_por_metro": 173
+        }
+      ],
+      "width": 5184,
+      "height": 2304
+    }
+  }
+}

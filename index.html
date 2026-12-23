@@ -4,94 +4,113 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Várzea · Vila Itaim</title>
+    <link rel="icon" href="interface/map.png" />
     <!-- Visual do jogo e do modo online -->
     <link rel="stylesheet" href="estilo.css" />
     <link rel="stylesheet" href="online.css" />
   </head>
   <body>
-    <!-- ===== CABEÇALHO: logo, status "em campo" e pausa (o online.js adiciona o botão ONLINE aqui) ===== -->
+    <!-- ===== CABEÇALHO: marca, mapa, mochila, online e pausa ===== -->
     <header>
       <div class="identity">
         <i class="mark" aria-hidden="true"></i>
         <strong>VÁRZEA</strong>
-        <span class="divider"></span>
-        <span class="sub">ATLAS DE SOBREVIVÊNCIA</span>
+        <span class="sub">VILA ITAIM</span>
       </div>
       <div class="headerRight">
-        <b class="live"></b>
-        EM CAMPO
-        <button id="pause" title="Pausar ou continuar (Esc)" aria-label="Pausar">Ⅱ</button>
+        <button type="button" class="botao" id="viewMap">
+          <i class="ic ic-mapa"></i>
+          <span>Mapa</span>
+          <kbd>M</kbd>
+        </button>
+        <button type="button" class="botao" id="abrirMochila">
+          <i class="ic ic-mochila"></i>
+          <span>Mochila</span>
+          <kbd>B</kbd>
+        </button>
+        <button type="button" class="botao" id="onlineBtn" title="Jogar online">
+          <i class="ic ic-online"></i>
+          <span>Online</span>
+        </button>
+        <button type="button" class="botao" id="pause" title="Pausar ou continuar (Esc)" aria-label="Pausar">
+          <i class="ic ic-pausa"></i>
+        </button>
       </div>
     </header>
 
     <!-- ===== ÁREA DO JOGO ===== -->
-    <main>
-      <!-- Canvas onde o bairro é desenhado + vinheta escura nas bordas -->
-      <canvas id="scene" aria-label="Cenário jogável de Vila Itaim"></canvas>
+    <main id="stage">
+      <!-- cena 3D (cena.js) e, por cima, nomes e balões (jogo.js) -->
+      <canvas id="scene" aria-label="Cenário 3D jogável de Vila Itaim"></canvas>
+      <canvas id="camada" aria-hidden="true"></canvas>
       <div class="shade"></div>
+      <p class="semGL" id="semGL" hidden>
+        Seu navegador está sem placa de vídeo (WebGL 2). Atualize o Chrome ou o Edge e ligue a "aceleração
+        gráfica" nas configurações dele.
+      </p>
 
-      <!-- Nome do bairro e da rua atual (canto superior esquerdo) -->
+      <!-- Bairro, rua e hora (canto superior esquerdo) -->
       <section class="location">
-        <small>
-          <i></i>
-          SÃO PAULO &nbsp;/&nbsp; ZONA LESTE
-        </small>
-        <h1>Vila Itaim<span>.</span></h1>
-        <p id="street">Rua Abacatuaja</p>
+        <h1><img src="interface/vila-itaim.png" alt="Vila Itaim" width="592" height="152" /></h1>
+        <p id="street">Rua Salinas de Mossoró</p>
         <p id="hora"></p>
         <p id="fps" hidden></p>
       </section>
 
-      <!-- Radar / minimapa (canto superior direito); clique ou M abre o mapa do setor -->
-      <section class="radar">
-        <button id="mapButton" aria-label="Abrir mapa do bairro">
-          <canvas id="mini" width="172" height="116"></canvas>
-          <span class="north" id="norte">N ↑</span>
-          <span class="radarFoot">
-            MAPA DO SETOR
-            <kbd>M</kbd>
-          </span>
+      <!-- Radar com a direção da câmera (canto superior direito); clique ou M abre o mapa -->
+      <section class="radar" aria-label="Orientação da câmera">
+        <button type="button" id="mapButton" aria-label="Abrir mapa do bairro">
+          <canvas id="mini" width="208" height="131"></canvas>
         </button>
+        <div class="rumo">
+          <strong id="norte">N · 000°</strong>
+          <button type="button" id="rotateLeft" aria-label="Girar câmera para a esquerda">↶</button>
+          <button type="button" id="rotateRight" aria-label="Girar câmera para a direita">↷</button>
+        </div>
       </section>
 
-      <!-- Quadro do sobrevivente: barras de vida e estado (canto inferior esquerdo) -->
-      <div class="status">
-        <small>
-          <i></i>
-          SOBREVIVENTE
-        </small>
-        <div class="bars" id="health"></div>
+      <!-- Sobrevivente: vida, estado e o que está na mão (canto inferior esquerdo) -->
+      <section class="status">
+        <small>SOBREVIVENTE</small>
+        <strong id="quem">Xavier</strong>
+        <div class="vida"><i id="health"></i></div>
         <span id="state">Em exploração</span>
-      </div>
+        <div id="naMao"></div>
+      </section>
 
-      <!-- Painel do carro: velocidade, motor e reboque -->
-      <div class="painelCarro" id="painelCarro" hidden>
+      <!-- Painel do carro: modelo, velocidade, motor e reboque -->
+      <section class="painelCarro" id="painelCarro" hidden>
+        <i id="fotoCarro"></i>
+        <strong id="nomeCarro"></strong>
         <p>
           <b id="vel">0</b>
           km/h
         </p>
         <small>
-          MOTOR
+          Motor
           <span id="motor">100%</span>
         </small>
         <small id="puxando"></small>
-      </div>
+      </section>
 
       <!-- Avisos rápidos ("o motor não pega", "estão batendo na porta") -->
       <p class="aviso" id="aviso" role="status"></p>
 
-      <!-- Ações possíveis agora ("[E] Entrar na casa", "[X] Trancar"...) -->
+      <!-- Ações possíveis agora (E entrar na casa, X trancar...) -->
       <div class="action" id="action"></div>
 
-      <!-- Setas de toque para celular -->
+      <!-- Botões de toque para celular -->
       <div class="touch">
-        <button data-dir="w">▲</button>
+        <button type="button" data-dir="w" aria-label="Cima">▲</button>
         <div>
-          <button data-dir="a">◀</button>
-          <button data-dir="s">▼</button>
-          <button data-dir="d">▶</button>
+          <button type="button" data-dir="a" aria-label="Esquerda">◀</button>
+          <button type="button" data-dir="s" aria-label="Baixo">▼</button>
+          <button type="button" data-dir="d" aria-label="Direita">▶</button>
         </div>
       </div>
+      <button type="button" class="toqueAtacar botao" id="toqueAtacar" aria-label="Atacar">
+        <i class="ic ic-arma"></i>
+      </button>
     </main>
 
     <!-- ===== RODAPÉ: teclas e créditos do mapa ===== -->
@@ -101,16 +120,22 @@
         Mover
         <kbd>SHIFT</kbd>
         Correr
-        <kbd>E</kbd>
-        Entrar / dirigir
         <kbd>ESPAÇO</kbd>
-        Golpear / freio de mão
+        ou clique: atacar
+        <kbd>1</kbd>
+        Bastão
+        <kbd>2</kbd>
+        Pistola
+        <kbd>R</kbd>
+        Recarregar
+        <kbd>B</kbd>
+        Mochila
         <kbd>F</kbd>
         Lanterna
-        <kbd>RODA DO MOUSE</kbd>
-        Zoom
-        <kbd>R</kbd>
+        <kbd>ARRASTAR</kbd>
         Girar câmera
+        <kbd>RODA</kbd>
+        Zoom
         <kbd>ESC</kbd>
         Gráficos
       </div>
@@ -120,20 +145,54 @@
       </span>
     </footer>
 
+    <!-- ===== MOCHILA (B): espaços, o que fazer com cada item e montagem (mochila.js) ===== -->
+    <dialog id="mochila">
+      <div class="panelHead">
+        <h2>Mochila</h2>
+        <span id="mochilaPeso"></span>
+        <button type="button" id="fecharMochila" aria-label="Fechar mochila">
+          <i class="ic ic-fechar"></i>
+        </button>
+      </div>
+      <div class="mochilaPartes">
+        <section class="ficha">
+          <div id="mochilaRetrato"></div>
+          <strong id="mochilaNome"></strong>
+          <span id="mochilaAltura"></span>
+          <div class="vida"><i id="mochilaVida"></i></div>
+        </section>
+        <section>
+          <div id="espacos"></div>
+          <div class="itemDetalhe">
+            <strong id="itemNome"></strong>
+            <p id="itemTexto"></p>
+            <div id="itemAcoes"></div>
+          </div>
+        </section>
+        <section class="montagem">
+          <h3>Montar</h3>
+          <div id="receitas"></div>
+        </section>
+      </div>
+      <p id="mochilaAviso" role="status"></p>
+    </dialog>
+
     <!-- ===== PAINEL CENTRAL: pausa (Esc), mapa do setor (M) e "você foi alcançado" ===== -->
     <dialog id="panel">
       <div class="panelHead">
-        <small>VÁRZEA / CAMPO</small>
-        <button id="close" aria-label="Fechar">×</button>
+        <h2 id="panelTitle"></h2>
+        <button type="button" id="close" aria-label="Fechar"><i class="ic ic-fechar"></i></button>
       </div>
-      <h2 id="panelTitle"></h2>
-      <canvas id="atlas" width="620" height="520"></canvas>
+      <canvas id="atlas" width="620" height="611"></canvas>
       <div id="trips" hidden></div>
       <p id="panelText"></p>
       <div id="opcoes" class="opcoes" hidden></div>
       <div class="panelBotoes">
-        <button id="resume">Voltar à exploração</button>
-        <button id="irMenu">Menu inicial</button>
+        <button type="button" class="botao" id="resume">
+          <i class="ic ic-direita"></i>
+          <span>Voltar ao jogo</span>
+        </button>
+        <button type="button" class="botao" id="irMenu"><span>Menu inicial</span></button>
       </div>
     </dialog>
 
@@ -141,10 +200,8 @@
     <dialog id="menu">
       <div class="menuTopo">
         <i class="mark" aria-hidden="true"></i>
-        <div>
-          <strong>VÁRZEA</strong>
-          <small>VILA ITAIM / ZONA LESTE</small>
-        </div>
+        <strong>VÁRZEA</strong>
+        <img src="interface/vila-itaim.png" alt="Vila Itaim" width="592" height="152" />
       </div>
 
       <section id="pag-inicio">
@@ -154,6 +211,19 @@
         </label>
         <p class="rotulo">Escolha seu personagem</p>
         <div id="personagens"></div>
+        <p class="rotulo">Começar com o quê na mão?</p>
+        <div id="armas">
+          <button type="button" data-arma="bastao">
+            <i class="icone"></i>
+            <strong>Bastão</strong>
+            <span>Silencioso, só de perto</span>
+          </button>
+          <button type="button" data-arma="pistola">
+            <i class="icone"></i>
+            <strong>Pistola</strong>
+            <span>Acerta de longe, mas atrai infectados</span>
+          </button>
+        </div>
         <div class="menuBotoes">
           <button type="button" id="jogarOffline" class="forte">
             <strong>Offline</strong>
@@ -213,17 +283,25 @@
     <script src="bairro.js"></script>
     <!-- opções de gráficos e som -->
     <script src="graficos.js"></script>
+    <!-- modelos 3D: pessoas, infectados, veículos, itens e portas -->
+    <script src="arte.js"></script>
+    <!-- casas, ruas, rios e o que fica nelas -->
+    <script src="cidade.js"></script>
+    <!-- quem desenha tudo (WebGL) -->
+    <script src="cena.js"></script>
     <!-- lista de personagens -->
     <script src="personagens.js"></script>
-    <!-- zumbis: tipos, IA, animações e golpe -->
+    <!-- zumbis: tipos, IA, animações e ataque -->
     <script src="zumbis.js"></script>
     <script src="som.js"></script>
     <!-- carros, carroças, engate e física -->
     <script src="veiculos.js"></script>
-    <!-- portas, cargas, ações e hora do dia -->
+    <!-- portas, cargas, itens, ações e hora do dia -->
     <script src="mundo.js"></script>
-    <!-- sol, sombras, postes, faróis e lanterna -->
+    <!-- sol, postes, faróis e lanterna -->
     <script src="luz.js"></script>
+    <!-- mochila: itens, armas, montagem e doação -->
+    <script src="mochila.js"></script>
     <!-- o jogo -->
     <script src="jogo.js"></script>
     <!-- salas entre navegadores (PeerJS) -->

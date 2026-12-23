@@ -1,6 +1,6 @@
 // Zumbis do Várzea: tipos, inteligência artificial, animações e sprites próprios.
 // Carregado antes do jogo.js; usa as funções e o estado dele (player, blocked,
-// line, rect, paraMundo, health...) só no momento em que é chamado.
+// face, health...) só no momento em que é chamado.
 // Unidades: metros e segundos, como no jogo.js.
 const Zumbis = (() => {
   'use strict';
@@ -16,19 +16,7 @@ const Zumbis = (() => {
       recarga: 1.25,
       visao: 11,
       audicao: 1,
-      altura: 1,
-      largura: 1,
-      cores: {
-        pele: '#8f9a78',
-        peleD: '#6f7a5c',
-        roupa: '#6d7466',
-        roupaD: '#4f5649',
-        calca: '#3d3f37',
-        calcaD: '#2d2f29',
-        cabelo: '#3a3632',
-        ferida: '#5e1f1a',
-        sapato: '#2a2622',
-      },
+      modelos: [0, 1, 3, 4, 6, 7, 8, 14, 15],
     },
     corredor: {
       vida: 40,
@@ -39,19 +27,7 @@ const Zumbis = (() => {
       recarga: 0.8,
       visao: 14,
       audicao: 1.3,
-      altura: 1.03,
-      largura: 0.82,
-      cores: {
-        pele: '#9aa085',
-        peleD: '#787e66',
-        roupa: '#7a3e36',
-        roupaD: '#582a24',
-        calca: '#2f3a4a',
-        calcaD: '#222a36',
-        cabelo: '#2a2420',
-        ferida: '#6a1f1a',
-        sapato: '#1f1d1b',
-      },
+      modelos: [5, 9, 11, 16],
     },
     resistente: {
       vida: 180,
@@ -62,26 +38,14 @@ const Zumbis = (() => {
       recarga: 1.8,
       visao: 9,
       audicao: 0.8,
-      altura: 1.06,
-      largura: 1.35,
-      cores: {
-        pele: '#7f8a6a',
-        peleD: '#626c50',
-        roupa: '#b8682a',
-        roupaD: '#8a4a1e',
-        calca: '#3a3d35',
-        calcaD: '#2a2c26',
-        cabelo: null,
-        ferida: '#5e1f1a',
-        sapato: '#2a2622',
-        faixa: '#cfcba6',
-      },
+      modelos: [2, 10, 12, 13],
     },
   };
   const ATIVO = 70; // metros: só zumbis perto do jogador pensam
   const PERCEPCAO = 0.2; // segundos entre checagens de visão
   const ruidos = [];
   let socoT = 0,
+    socoDura = 0.28,
     socoRec = 0,
     passos = 0;
 
@@ -101,7 +65,6 @@ const Zumbis = (() => {
       dy,
       fx: dx,
       fy: dy,
-      depth: y,
       manca: r() < 0.5 ? 1 : -1,
       bracoCaido: r() < 0.3,
       queda: r() < 0.5 ? 1 : -1,
@@ -114,7 +77,6 @@ const Zumbis = (() => {
     Object.assign(z, {
       x: z.ox,
       y: z.oy,
-      depth: z.oy,
       vida: TIPOS[z.tipo].vida,
       estado: r() < 0.45 ? 'parado' : 'patrulha',
       timer: 1 + r() * 4,
@@ -134,7 +96,7 @@ const Zumbis = (() => {
       moving: false,
       speed: 0,
       travado: 0,
-      casa: null, // id da casa em que entrou (aí x e y são do cômodo)
+      casa: null, // id da casa em que entrou
       cerco: 0, // há quanto tempo cerca uma porta
       alvoId: null,
       rede: null,
@@ -316,7 +278,6 @@ const Zumbis = (() => {
         }
       }
     }
-    for (const z of ativos) z.depth = z.y;
     ruidos.length = 0;
   }
 
@@ -473,8 +434,8 @@ const Zumbis = (() => {
     encarar(z, e.x, e.y);
     const p = Mundo.porta(j.casa);
     if (p.aberta || p.quebrada) {
-      const q = Mundo.comodo(j.casa);
-      Object.assign(z, { casa: j.casa, x: q.w * 0.35, y: q.h - 0.5, cerco: 0, estado: 'perseguir' });
+      Mundo.comodo(j.casa);
+      Object.assign(z, { casa: j.casa, x: e.dx, y: e.dy, cerco: 0, estado: 'perseguir' });
       return;
     }
     z.cerco += dt;
@@ -506,15 +467,16 @@ const Zumbis = (() => {
       d = Infinity;
     for (const p of gente)
       if (p.casa === z.casa) {
-        const k = Math.hypot(p.ix - z.x, p.iy - z.y);
+        const k = Math.hypot(p.x - z.x, p.y - z.y);
         if (k < d) {
           d = k;
           j = p;
         }
       }
-    const andar = (tx, ty, vel) => {
-      const base = Math.atan2(ty - z.y, tx - z.x);
-      for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+    const andar = (px, py, vel) => {
+      const [tx, ty] = Mundo.rumo(z.casa, z.x, z.y, px, py),
+        base = Math.atan2(ty - z.y, tx - z.x);
+      for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
         const a = base + off * z.manca,
           x = z.x + Math.cos(a) * vel * dt,
           y = z.y + Math.sin(a) * vel * dt;
@@ -525,15 +487,15 @@ const Zumbis = (() => {
     };
     if (!j) {
       const e = Mundo.entrada(houses[z.casa]);
-      if (Math.hypot(q.w * 0.35 - z.x, q.h - 0.5 - z.y) > 0.5) andar(q.w * 0.35, q.h - 0.4, T.andar * 1.5);
+      if (Math.hypot(q.porta[0] - z.x, q.porta[1] - z.y) > 0.6) andar(...q.porta, T.andar * 1.5);
       else if (Mundo.porta(z.casa).aberta && e)
         Object.assign(z, { casa: null, x: e.px, y: e.py, estado: 'procurar', timer: 3 });
       return;
     }
     if (z.atkT > 0 || (d <= T.alcance && z.recarga <= 0)) {
       z.estado = 'atacar';
-      z.fx = (j.ix - z.x) / (d || 1);
-      z.fy = (j.iy - z.y) / (d || 1);
+      z.fx = (j.x - z.x) / (d || 1);
+      z.fy = (j.y - z.y) / (d || 1);
       z.atkT += dt;
       if (z.atkT >= 0.4 && !z.golpeou) {
         z.golpeou = true;
@@ -541,7 +503,7 @@ const Zumbis = (() => {
       }
       if (z.atkT >= 0.75)
         Object.assign(z, { recarga: T.recarga, atkT: 0, golpeou: false, estado: 'perseguir' });
-    } else if (d > T.alcance * 0.8) andar(j.ix, j.iy, T.correr * 0.85);
+    } else if (d > T.alcance * 0.8) andar(j.x, j.y, T.correr * 0.85);
   }
 
   function morder(z, j, T) {
@@ -582,7 +544,7 @@ const Zumbis = (() => {
       if (
         z.estado === 'morto'
           ? !todos && z.deadT > 3
-          : !outros.some((p) => Math.abs(p.x - fora(z).x) < 75 && Math.abs(p.y - fora(z).y) < 75)
+          : !outros.some((p) => Math.abs(p.x - z.x) < 95 && Math.abs(p.y - z.y) < 95)
       )
         continue;
       out.push([
@@ -600,7 +562,6 @@ const Zumbis = (() => {
     }
     return out;
   }
-  const fora = (z) => (z.casa !== null ? houses[z.casa] : z);
   function receber(l) {
     for (const m of l) {
       const z = Array.isArray(m) && m.length >= 10 && m.every(Number.isFinite) && infected[m[0]];
@@ -637,46 +598,83 @@ const Zumbis = (() => {
       z.hurtT = Math.max(0, z.hurtT - dt);
       z.markT = Math.max(0, z.markT - dt);
       z.atkT = z.estado === 'atacar' ? (z.atkT + dt) % 1.4 : 0;
-      z.depth = z.y;
       if (r.t > 1.5) z.rede = null;
     }
   }
 
   // ------------------------------------------------------------ golpe do jogador
-  function socar() {
-    if (socoRec > 0 || Mundo.carro() || document.getElementById('panel').open) return;
-    socoT = 0.28;
-    socoRec = 0.55;
-    started = true;
-    if (!indoors) {
-      ruido(player.x, player.y, 5);
-      Mundo.barulho(player.x, player.y, 5);
+  /**
+   * Ataca com o que está na mão. "mirou": a direção veio de um clique; sem isso (tecla
+   * Espaço) o tiro procura sozinho o infectado mais perto.
+   */
+  function socar(mirou = false) {
+    if (socoRec > 0 || Mundo.carro() || janelaAberta()) return null;
+    if (Mundo.maos.has(Mundo.meuId)) {
+      Mundo.aviso('Largue a carga antes (Q).');
+      return null;
     }
-    // direção do golpe no mapa (nos cômodos a vista é a diagonal, como no movimento)
-    const [fx, fy] = indoors
-      ? [(face[0] + face[1]) / Math.SQRT2, (face[1] - face[0]) / Math.SQRT2]
-      : paraMundo(...face);
+    const arma = Mochila.armaAtual();
+    socoRec = arma.espera;
+    started = true;
+    if (arma.fogo && !Mochila.gastarBala()) return null;
+    socoT = socoDura = arma.fogo ? 0.14 : 0.3;
+    ruido(player.x, player.y, arma.barulho);
+    Mundo.barulho(player.x, player.y, arma.barulho);
+    const casa = indoors ? indoors.id : null,
+      cone = arma.fogo ? 0.9 : 0.35;
     let alvo = null,
-      melhor = 1.5;
+      melhor = Infinity;
     for (const z of infected) {
-      if (z.estado === 'morto' || z.casa !== (indoors ? indoors.id : null)) continue;
+      if (z.estado === 'morto' || z.casa !== casa) continue;
       const dx = z.x - player.x,
         dy = z.y - player.y,
         d = Math.hypot(dx, dy);
-      if (d < melhor && (d < 0.6 || (dx * fx + dy * fy) / d > 0.35)) {
-        melhor = d;
+      if (d > arma.alcance) continue;
+      const reto = d < 0.6 ? 1 : (dx * face[0] + dy * face[1]) / d,
+        sozinho = arma.fogo && !mirou && d < 14;
+      if (reto < cone && !sozinho) continue;
+      if (arma.fogo && !linhaLivre(player, z)) continue;
+      const nota = d + (reto < cone ? 8 : 0);
+      if (nota < melhor) {
+        melhor = nota;
         alvo = z;
       }
     }
     if (alvo) {
-      Mundo.golpear(alvo, 15, fx, fy);
-      Som.tocar('golpe');
-    } else if (!indoors) {
-      // sem zumbi na frente: dá para arrombar uma porta trancada
-      const casa = Mundo.portaPerto(player.x, player.y, 1.4);
-      if (casa && Mundo.porta(casa.id).trancada) Mundo.pedir({ k: 'porta', id: casa.id, op: 'golpe' });
+      const dx = alvo.x - player.x,
+        dy = alvo.y - player.y,
+        d = Math.hypot(dx, dy) || 1;
+      if (d > 0.2) face = [dx / d, dy / d];
+      Mundo.golpear(alvo, arma.dano, ...face);
+    }
+    if (arma.fogo) {
+      let d = alvo ? Math.hypot(alvo.x - player.x, alvo.y - player.y) : 0;
+      if (!alvo)
+        while (d < arma.alcance && !casaNoCaminho(player.x + face[0] * d, player.y + face[1] * d)) d += 0.5;
+      const de = [player.x + face[0] * 0.75, player.y + face[1] * 0.75],
+        ate = [player.x + face[0] * d, player.y + face[1] * d];
+      Mundo.riscar([...de, ...ate]);
+      Mundo.pedir({ k: 'tiro', x: de[0], y: de[1], tx: ate[0], ty: ate[1] });
+    } else if (alvo) Som.tocar('golpe');
+    else {
+      Som.tocar('vento');
+      if (!indoors) {
+        // sem zumbi na frente: dá para arrombar uma porta trancada
+        const c = Mundo.portaPerto(player.x, player.y, 1.4);
+        if (c && Mundo.porta(c.id).trancada) Mundo.pedir({ k: 'porta', id: c.id, op: 'golpe' });
+      }
     }
     return alvo;
+  }
+  const casaNoCaminho = (x, y) =>
+    indoors
+      ? !inside(indoors.p, x, y)
+      : nearby([x, y, x, y]).some((o) => o.type === 'house' && inside(o.p, x, y));
+  function linhaLivre(a, b) {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let t = 0.5; t < d; t += 0.5)
+      if (casaNoCaminho(a.x + ((b.x - a.x) * t) / d, a.y + ((b.y - a.y) * t) / d)) return false;
+    return true;
   }
 
   function ferir(z, dano, fx, fy, autor = Mundo.meuId) {
@@ -692,7 +690,12 @@ const Zumbis = (() => {
       z.estado = 'morto';
       z.deadT = 0;
       z.moving = false;
-      z.queda = fx * -z.fy + fy * z.fx >= 0 ? 1 : -1;
+      z.queda = fx * z.fx + fy * z.fy >= 0 ? 1 : -1; // cai para o lado do golpe
+      // alguns carregavam alguma coisa
+      if (Math.random() < 0.3) {
+        const [tipo, n] = Mundo.sortear(Math.random);
+        Mundo.novoItem(tipo, n, z.x, z.y, z.casa);
+      }
       return;
     }
     if (z.estado !== 'atacar') {
@@ -720,230 +723,81 @@ const Zumbis = (() => {
   }
 
   // ------------------------------------------------------------ desenho
-  // Corpo próprio dos zumbis: curvado, cabeça baixa e projetada, roupa rasgada,
-  // feridas, um pé arrastando. Vistas de frente, costas e perfil.
-  function desenhar(c, o) {
-    const T = TIPOS[o.tipo],
-      x0 = o.x,
-      y = o.y * Y;
-    if (o.estado === 'morto') {
-      const k = Math.min(1, o.deadT / 0.7),
-        e = 1 - (1 - k) * (1 - k);
-      if (k > 0.6) {
-        // poça de sangue crescendo
-        const p = Math.min(1, (o.deadT - 0.4) / 2.5);
-        c.globalAlpha = 0.75;
-        c.fillStyle = '#3e1512';
-        c.beginPath();
-        c.ellipse(x0 + o.queda * 0.7, y - 0.05, 0.35 + p * 0.55, (0.35 + p * 0.55) * 0.45, 0, 0, 7);
-        c.fill();
-        c.globalAlpha = 1;
-      }
-      c.save();
-      c.translate(x0, y);
-      c.rotate(((o.queda * e * Math.PI) / 2) * 0.92);
-      c.translate(-x0, -y);
-      corpo(c, o, T, x0, y, true);
-      c.restore();
-      return;
+  // Modelos do arte.js com pele de infectado: braços para a frente, um pé arrastando.
+  const SOMBRA_SANGUE = () => {
+    const p = [];
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2,
+        l = 0.8 + 0.25 * Math.sin(i * 2.3);
+      p.push([Math.cos(a) * l, Math.sin(a) * l * 0.8, 0]);
     }
-    corpo(c, o, T, x0, y, false);
-    if (o.markT > 0) {
-      const hy = y - 2.1 * T.altura,
-        a = Math.min(1, o.markT * 3);
-      c.globalAlpha = a;
-      if (o.mark === '!') {
-        rect(c, x0 - 0.07, hy - 0.42, 0.14, 0.3, '#e8c35a');
-        rect(c, x0 - 0.07, hy - 0.06, 0.14, 0.12, '#e8c35a');
-      } else {
-        const q = [
-          [0, 0],
-          [0.12, 0],
-          [0.24, 0],
-          [0.24, 0.12],
-          [0.12, 0.24],
-          [0.12, 0.36],
-          [0.12, 0.54],
-        ];
-        for (const [qx, qy] of q) rect(c, x0 - 0.18 + qx, hy - 0.5 + qy, 0.12, 0.12, '#cfd6b8');
-      }
-      c.globalAlpha = 1;
+    return [[p, art.rgb('#5a1a16'), 0]];
+  };
+  function objetos(o) {
+    const { modelos } = TIPOS[o.tipo],
+      i = modelos[o.id % modelos.length],
+      alto = art.actors[i][1],
+      morto = o.estado === 'morto',
+      cai = morto ? 1 - (1 - Math.min(1, o.deadT / 0.6)) ** 2 : 0,
+      corre = o.moving && o.speed > 2,
+      s = o.moving && !morto ? Math.sin(o.ph) : 0,
+      ataque = o.estado === 'atacar' && o.recarga <= 0 ? o.atkT : 0,
+      bote = ataque ? (ataque < 0.4 ? ataque / 0.4 : Math.max(0, 1 - (ataque - 0.4) / 0.15)) : 0,
+      dor = !morto && o.hurtT > 0 ? o.hurtT / 0.32 : 0,
+      balanco = morto ? 0 : Math.sin(time * 1.6 + o.id) * 0.07;
+    let bracoA = 1.25 + balanco + bote * 0.9,
+      bracoB = (o.bracoCaido ? 0.2 : 1.1) - balanco + bote * 0.9;
+    if (corre && !bote) {
+      bracoA = 0.7 - s * 0.7;
+      bracoB = 0.7 + s * 0.7;
     }
+    if (morto) bracoA = bracoB = 0.6 + cai;
+    const passada = corre ? 0.8 : 0.34,
+      manca = o.manca > 0;
+    const l = [];
+    if (morto && o.deadT > 0.5)
+      l.push({
+        m: Cena.modelo('sangue', SOMBRA_SANGUE),
+        x: o.x + o.fx * o.queda * 0.8,
+        y: o.y + o.fy * o.queda * 0.8,
+        z: o.casa === null ? 0.07 : 0.12,
+        a: o.id,
+        escala: 0.3 + Math.min(1, (o.deadT - 0.5) / 2.5) * 0.6,
+        semSombra: true,
+      });
+    l.push({
+      m: Cena.modelo('zumbi-' + i, () => art.actor(i, { zumbi: true })),
+      x: o.x,
+      y: o.y,
+      z: (o.casa === null ? 0.03 : 0.1) + Math.abs(s) * 0.03,
+      a: Math.atan2(-o.fx, o.fy) + balanco * 0.8,
+      ossos: [s * passada * (manca ? 1 : 0.4), -s * passada * (manca ? 0.4 : 1), bracoA, bracoB],
+      corpo: [
+        alto * 0.46,
+        alto * 0.7,
+        morto ? 0 : 0.17 + (corre ? 0.15 : 0) + bote * 0.12 - dor * 0.4,
+        -o.queda * cai * 1.5,
+      ],
+      tinta: dor ? [0.8, 0.12, 0.08, dor * 0.45] : null,
+    });
+    return l;
   }
-
-  function corpo(c, o, T, x0, y, morto) {
-    const K0 = T.cores;
-    const hurt = !morto && o.hurtT > 0 ? o.hurtT / 0.32 : 0;
-    const flash = hurt > 0 && ((time * 30) | 0) % 2 === 0;
-    const K = {};
-    for (const [k, v] of Object.entries(K0)) K[k] = v && flash ? tint(v, 70) : v;
-    const L = (a, b, d, e, col, w) => {
-      c.lineCap = 'round';
-      line(
-        c,
-        [
-          [a, b],
-          [d, e],
-        ],
-        col,
-        w,
-      );
-    };
-    const fx = o.fx ?? 1, // já na vista atual (viewObject ou o cômodo giram a direção)
-      fy = o.fy ?? 0;
-    const side = morto ? 1 : Math.abs(fx) > Math.abs(fy) * 1.15 ? Math.sign(fx) : 0;
-    const back = !side && fy < 0;
-    const H = T.altura,
-      W = T.largura;
-    const mov = !morto && o.moving,
-      corre = mov && o.speed > 2;
-    const sv = mov ? Math.sin(o.ph) : 0;
-    const atk = !morto && o.estado === 'atacar' && o.recarga <= 0 ? o.atkT : 0;
-    const prep = atk > 0 && atk < 0.4 ? atk / 0.4 : 0,
-      bote = atk >= 0.4 && atk < 0.7 ? 1 : 0;
-    const balanço = morto ? 0 : Math.sin(time * 1.3 + o.id) * (mov ? 0.025 : 0.045);
-    const d = side || 0;
-    const lean = (corre ? 0.2 : 0.08) * d + bote * 0.22 * d - prep * 0.08 * d - hurt * 0.18 * d;
-    const x = x0 + balanço;
-    const arrasto = o.manca * (mov ? Math.max(0, Math.sin(o.ph + 1)) * 0.05 : 0);
-    const hip = y - 0.76 * H + Math.abs(arrasto) * 0.5;
-    const sh = y - 1.3 * H + (corre ? 0.08 : 0.03) + Math.abs(arrasto);
-    const hy = y - 1.5 * H + 0.1 + Math.abs(arrasto) - (bote ? 0.03 : 0);
-    const hf = d * (0.14 + (corre ? 0.08 : 0) + bote * 0.1);
-    const tw = 0.25 * W;
-
-    if (side) {
-      // passada mancando: uma perna dá o passo, a outra arrasta
-      const passoA = (corre ? 0.34 : 0.17) * sv * d,
-        passoB = -(corre ? 0.3 : 0.07) * sv * d;
-      const hx = x + lean * 0.4;
-      // braço de trás
-      if (corre) L(x + lean, sh + 0.06, x + lean - sv * 0.35 * d, sh + 0.4, K.peleD, 0.12);
-      else
-        L(
-          x + lean + d * 0.04,
-          sh + 0.08,
-          x + lean + d * (0.45 + prep * 0.1 + bote * 0.3),
-          sh + 0.16 - prep * 0.22,
-          K.peleD,
-          0.12,
-        );
-      // perna de trás (arrastada)
-      L(hx, hip, hx + passoB * 0.5 + d * 0.06, hip + 0.4, K.calcaD, 0.16);
-      L(hx + passoB * 0.5 + d * 0.06, hip + 0.4, hx + passoB, y - 0.02, K.calcaD, 0.14);
-      rect(c, hx + passoB - 0.07, y - 0.07, 0.17, 0.07, K.sapato);
-      // tronco curvado com barra rasgada
-      c.save();
-      c.translate(x + lean, hip);
-      c.transform(1, 0, d * -0.25, 1, 0, 0);
-      rect(c, -tw * 0.75, sh - hip, tw * 1.5, hip - sh + 0.06, K.roupa);
-      rect(c, d > 0 ? tw * 0.25 : -tw * 0.75, sh - hip, tw * 0.5, hip - sh + 0.06, K.roupaD);
-      if (K.faixa) {
-        rect(c, -tw * 0.75, (sh - hip) * 0.55, tw * 1.5, 0.06, K.faixa);
-        rect(c, -tw * 0.75, (sh - hip) * 0.25, tw * 1.5, 0.06, K.faixa);
-      }
-      rect(c, -tw * 0.3, (sh - hip) * 0.7, tw * 0.5, 0.14, K.ferida);
-      for (let i = -tw * 0.75; i < tw * 0.75; i += 0.1)
-        rect(c, i, 0.02, 0.06, (i * 37) % 2 > 0 ? 0.08 : 0.04, K.roupaD);
-      c.restore();
-      // perna da frente
-      L(hx, hip, hx + passoA * 0.5 + d * 0.08, hip + 0.38, K.calca, 0.16);
-      L(hx + passoA * 0.5 + d * 0.08, hip + 0.38, hx + passoA, y - 0.02, K.calca, 0.14);
-      rect(c, hx + passoA - 0.07, y - 0.07, 0.17, 0.07, K.sapato);
-      // braço da frente: estendido para agarrar (ou caído / balançando na corrida)
-      if (corre) L(x + lean, sh + 0.06, x + lean + sv * 0.4 * d, sh + 0.38, K.pele, 0.12);
-      else if (o.bracoCaido && !atk)
-        L(x + lean + d * 0.02, sh + 0.08, x + lean + d * 0.12, sh + 0.62, K.pele, 0.12);
-      else
-        L(
-          x + lean + d * 0.02,
-          sh + 0.1,
-          x + lean + d * (0.55 + prep * 0.1 + bote * 0.32),
-          sh + 0.12 - prep * 0.25,
-          K.pele,
-          0.12,
-        );
-      // cabeça baixa e projetada
-      const cx = x + lean * 1.2 + hf;
-      rect(c, cx - 0.17, hy - 0.19, 0.34, 0.38, K.pele);
-      rect(c, cx - 0.17 + (d > 0 ? 0 : 0.24), hy - 0.19, 0.1, 0.38, K.peleD);
-      if (K.cabelo) {
-        rect(c, cx - 0.18 + (d > 0 ? 0 : 0.16), hy - 0.22, 0.2, 0.22, K.cabelo);
-        rect(c, cx - 0.08, hy - 0.23, 0.16, 0.07, K.cabelo);
-      } else {
-        rect(c, cx - 0.05, hy - 0.16, 0.08, 0.06, K.peleD);
-        rect(c, cx + 0.04, hy - 0.06, 0.05, 0.05, K.peleD);
-      }
-      rect(c, cx + d * 0.07 - 0.04, hy - 0.05, 0.08, 0.07, '#15110f');
-      rect(c, cx + d * 0.08 - 0.015, hy - 0.035, 0.03, 0.03, '#d8d0a0');
-      if (atk || (!mov && Math.sin(time * 2 + o.id) > 0.6))
-        rect(c, cx + d * 0.1 - 0.05, hy + 0.08, 0.1, 0.07, '#2a1210');
-      rect(c, cx + d * 0.05 - 0.05, hy + 0.1, 0.12, 0.03, K.ferida);
-      return;
+  /** "!" quando te vê e "?" quando procura, por cima da cena. */
+  function marcas(g) {
+    g.textAlign = 'center';
+    g.font = '900 24px Impact, "Arial Narrow", sans-serif';
+    g.lineWidth = 4;
+    g.strokeStyle = '#1a211c';
+    for (const z of infected) {
+      if (z.markT <= 0 || z.estado === 'morto' || z.casa !== (indoors ? indoors.id : null)) continue;
+      if (!Cena.visivel(z.x, z.y, 1, 1)) continue;
+      const [x, y] = Cena.naTela(z.x, z.y, 2.15);
+      g.globalAlpha = Math.min(1, z.markT * 3);
+      g.fillStyle = z.mark === '!' ? '#e8c35a' : '#cfd6b8';
+      g.strokeText(z.mark, x, y);
+      g.fillText(z.mark, x, y);
     }
-
-    // vista de frente / costas
-    const la = mov ? Math.max(0, sv) * (corre ? 0.14 : 0.1) : 0,
-      lb = mov ? Math.max(0, -sv) * (corre ? 0.14 : 0.04) : 0;
-    L(x - 0.1 * W, hip, x - 0.13 * W, y - 0.03 - la, back ? K.calcaD : K.calca, 0.16);
-    L(x + 0.1 * W, hip, x + 0.12 * W, y - 0.03 - lb, K.calcaD, 0.16);
-    rect(c, x - 0.13 * W - 0.09, y - 0.08 - la, 0.18, 0.08, K.sapato);
-    rect(c, x + 0.12 * W - 0.09, y - 0.08 - lb, 0.18, 0.08, K.sapato);
-    // tronco: ombro caído, barra rasgada
-    const caida = 0.05 * o.manca;
-    c.beginPath();
-    c.moveTo(x - tw, sh + caida);
-    c.lineTo(x + tw, sh - caida);
-    c.lineTo(x + tw * 0.92, hip + 0.06);
-    c.lineTo(x - tw * 0.92, hip + 0.06);
-    c.closePath();
-    c.fillStyle = K.roupa;
-    c.fill();
-    rect(c, x + tw * 0.35, sh, tw * 0.6, hip - sh + 0.06, K.roupaD);
-    if (K.faixa) {
-      rect(c, x - tw * 0.9, sh + (hip - sh) * 0.45, tw * 1.8, 0.06, K.faixa);
-      rect(c, x - tw * 0.9, sh + (hip - sh) * 0.75, tw * 1.8, 0.06, K.faixa);
-    }
-    if (!back) rect(c, x - tw * 0.45, sh + (hip - sh) * 0.35, tw * 0.55, 0.16, K.ferida);
-    for (let i = -tw * 0.9; i < tw * 0.9; i += 0.1)
-      rect(c, x + i, hip + 0.04, 0.06, Math.round(i * 30) % 2 ? 0.08 : 0.03, K.roupaD);
-    // braços estendidos para frente (encurtados pela perspectiva)
-    const levanta = prep * 0.22 + bote * 0.12;
-    if (back) {
-      L(x - tw, sh + 0.06, x - tw * 1.1, sh + 0.02 - levanta, K.peleD, 0.12);
-      L(x + tw, sh + 0.06, x + tw * 1.1, sh + 0.02 - levanta, K.peleD, 0.12);
-    } else if (corre) {
-      L(x - tw, sh + 0.06, x - tw * 1.3, sh + 0.45 + sv * 0.15, K.pele, 0.12);
-      L(x + tw, sh + 0.06, x + tw * 1.3, sh + 0.45 - sv * 0.15, K.peleD, 0.12);
-    } else {
-      const alcance = 0.26 + bote * 0.08;
-      L(x - tw, sh + 0.06, x - 0.2, sh + alcance - levanta, K.pele, 0.12);
-      if (o.bracoCaido && !atk) L(x + tw, sh + 0.06, x + tw * 1.15, sh + 0.58, K.peleD, 0.12);
-      else L(x + tw, sh + 0.06, x + 0.2, sh + alcance - levanta, K.peleD, 0.12);
-      rect(c, x - 0.27, sh + alcance - levanta - 0.05, 0.13 + bote * 0.04, 0.12, K.pele);
-      if (!(o.bracoCaido && !atk))
-        rect(c, x + 0.14, sh + alcance - levanta - 0.05, 0.13 + bote * 0.04, 0.12, K.peleD);
-    }
-    // cabeça baixa, inclinada
-    const cx = x + 0.04 * o.manca;
-    rect(c, cx - 0.19, hy - 0.2, 0.38, 0.4, K.pele);
-    rect(c, cx + 0.07, hy - 0.2, 0.12, 0.4, K.peleD);
-    if (back) {
-      if (K.cabelo) rect(c, cx - 0.2, hy - 0.23, 0.4, 0.32, K.cabelo);
-      else rect(c, cx - 0.1, hy - 0.12, 0.1, 0.06, K.peleD);
-      return;
-    }
-    if (K.cabelo) {
-      rect(c, cx - 0.2, hy - 0.24, 0.4, 0.1, K.cabelo);
-      rect(c, cx - 0.2, hy - 0.2, 0.07, 0.18, K.cabelo);
-    }
-    rect(c, cx - 0.13, hy - 0.05, 0.09, 0.08, '#15110f');
-    rect(c, cx + 0.05, hy - 0.05, 0.09, 0.08, '#15110f');
-    rect(c, cx - 0.1, hy - 0.03, 0.03, 0.03, '#d8d0a0');
-    rect(c, cx + 0.08, hy - 0.03, 0.03, 0.03, '#d8d0a0');
-    if (atk || (!mov && Math.sin(time * 2 + o.id) > 0.6))
-      rect(c, cx - 0.07, hy + 0.08, 0.14, 0.08, '#2a1210');
-    rect(c, cx + 0.02, hy + 0.1, 0.1, 0.04, K.ferida);
+    g.globalAlpha = 1;
   }
 
   return {
@@ -955,13 +809,18 @@ const Zumbis = (() => {
     socar,
     ferir,
     estadoHUD,
-    desenhar,
+    objetos,
+    marcas,
     podeVer,
     apanhar,
     paraEnviar,
     receber,
     get socoT() {
       return socoT;
+    },
+    /** Andamento do golpe, de 0 a 1 (null = parado). */
+    get golpe() {
+      return socoT > 0 ? 1 - socoT / socoDura : null;
     },
   };
 })();

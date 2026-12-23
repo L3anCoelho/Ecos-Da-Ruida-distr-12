@@ -1,5 +1,5 @@
 // O que muda no mapa e precisa ser igual para todos: portas, luzes das casas,
-// quem está em cada carro, engates, cargas e a hora do dia.
+// quem está em cada carro, engates, cargas, itens no chão e a hora do dia.
 // Todo pedido passa por "executar", que roda em quem manda no mundo (você mesmo no
 // offline; o host no online). O resultado vira um "delta" que todos aplicam igual.
 const Mundo = (() => {
@@ -30,17 +30,15 @@ const Mundo = (() => {
   function entrada(casa) {
     if (entradas.has(casa.id)) return entradas.get(casa.id);
     const o = houses[casa.id],
-      fr = frontage(o),
+      { edges, first, porta: centro } = city.fachada(o),
       cand = [];
-    o.p.forEach((a, i) => {
-      const b = o.p[(i + 1) % o.p.length],
-        len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    edges.forEach(([a, b, len], i) => {
       if (len < 1.3) return;
       const ux = (b[0] - a[0]) / len,
         uy = (b[1] - a[1]) / len;
-      for (const t of [0.5, 0.25, 0.75]) {
-        const x = a[0] + ux * len * t,
-          y = a[1] + uy * len * t;
+      for (const u of i === first ? [centro, len / 2, len * 0.8] : [len / 2, len / 4, len * 0.75]) {
+        const x = a[0] + ux * u,
+          y = a[1] + uy * u;
         let nx = -uy,
           ny = ux;
         if (inside(o.p, x + nx * 0.2, y + ny * 0.2)) [nx, ny] = [-nx, -ny];
@@ -53,12 +51,17 @@ const Mundo = (() => {
           uy,
           px: x + nx * 0.75,
           py: y + ny * 0.75,
-          nota: (fr.has(i) ? 0 : 50) - Math.min(len, 8) + (t === 0.5 ? 0 : 1),
+          // ponto de quem acabou de entrar
+          dx: x - nx * 0.6,
+          dy: y - ny * 0.6,
+          nota: (i === first ? 0 : 50) - Math.min(len, 8) + (u === centro ? 0 : 1),
         });
       }
     });
     cand.sort((a, b) => a.nota - b.nota);
     const livre = (c) =>
+      inside(o.p, c.dx, c.dy) &&
+      nearest([...o.p, o.p[0]], c.dx, c.dy).d > 0.3 &&
       !nearby([c.px - 0.4, c.py - 0.4, c.px + 0.4, c.py + 0.4]).some(
         (q) =>
           q.type === 'house' &&
@@ -84,13 +87,179 @@ const Mundo = (() => {
       }
     return achada;
   }
+  /**
+   * Interior da casa: móveis, uma malha de quadradinhos livres (para os zumbis acharem
+   * o caminho) e os itens que dá para pegar.
+   */
+  const MALHA = 0.3;
   function comodo(id) {
-    if (!comodos.has(id)) comodos.set(id, roomFor(houses[id]));
-    return comodos.get(id);
+    if (comodos.has(id)) return comodos.get(id);
+    const casa = houses[id],
+      e = entrada(casa),
+      porta = [e.dx, e.dy],
+      q = Object.assign(city.interior(casa, porta), { id, porta });
+    const [x0, y0, x1, y1] = casa.b,
+      w = Math.ceil((x1 - x0) / MALHA),
+      h = Math.ceil((y1 - y0) / MALHA);
+    Object.assign(q, { x0, y0, w, h, rumos: new Map() });
+    const medir = () => {
+      q.livre = new Uint8Array(w * h);
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++)
+          q.livre[j * w + i] = roomBlocked(x0 + (i + 0.5) * MALHA, y0 + (j + 0.5) * MALHA, q) ? 0 : 1;
+      q.rumos.clear();
+      const d = distancias(q, ...porta);
+      q.alcanca = [];
+      d.forEach((v, n) => v < 65000 && q.alcanca.push(n));
+      return (
+        q.alcanca.length /
+        Math.max(
+          1,
+          q.livre.reduce((a, b) => a + b, 0),
+        )
+      );
+    };
+    // divisória que isola metade da casa sai do caminho
+    if (medir() < 0.7 && q.moveis.some((o) => o.tipo === 'parede')) {
+      q.semDivisoria = true;
+      q.moveis = q.moveis.filter((o) => o.tipo !== 'parede');
+      medir();
+    }
+    const celula = (n) => [x0 + ((n % w) + 0.5) * MALHA, y0 + (Math.floor(n / w) + 0.5) * MALHA];
+    const meio = [(x0 + x1) / 2, (y0 + y1) / 2];
+    q.centro = q.alcanca.length
+      ? celula(
+          q.alcanca.reduce((a, b) => {
+            const [p, o] = [celula(a), celula(b)];
+            return Math.hypot(o[0] - meio[0], o[1] - meio[1]) < Math.hypot(p[0] - meio[0], p[1] - meio[1])
+              ? b
+              : a;
+          }),
+        )
+      : porta;
+    q.malha = q.semDivisoria ? q.mesh : [...q.mesh, ...q.divisoria];
+    comodos.set(id, q);
+    // o que tem para pegar nesta casa (sorteio igual para todos)
+    const r = rng(id * 31 + 77),
+      n = q.alcanca.length < 8 ? 0 : 1 + Math.floor(r() * 3) + (q.alcanca.length > 500 ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      const [x, y] = celula(q.alcanca[Math.floor(r() * q.alcanca.length)]),
+        [tipo, qtd] = sortear(r);
+      if (!pegos.has(CASA + id * 8 + i))
+        chao.set(CASA + id * 8 + i, { id: CASA + id * 8 + i, tipo, n: qtd, x, y, casa: id });
+    }
+    return q;
+  }
+  /** Passos de cada quadradinho até (x, y). 65535 = não chega. */
+  function distancias(q, x, y) {
+    const { w, h, livre, x0, y0 } = q,
+      cx = Math.max(0, Math.min(w - 1, Math.floor((x - x0) / MALHA))),
+      cy = Math.max(0, Math.min(h - 1, Math.floor((y - y0) / MALHA))),
+      alvo = cy * w + cx;
+    if (q.rumos.has(alvo)) return q.rumos.get(alvo);
+    const d = new Uint16Array(w * h).fill(65535),
+      fila = [alvo];
+    d[alvo] = 0;
+    for (let k = 0; k < fila.length; k++) {
+      const n = fila[k],
+        i = n % w,
+        j = (n - i) / w;
+      for (const [a, b] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const u = i + a,
+          v = j + b,
+          m = v * w + u;
+        // perto do alvo passa mesmo se ele estiver colado num móvel
+        if (u < 0 || v < 0 || u >= w || v >= h || d[m] !== 65535 || (!livre[m] && d[n] > 1)) continue;
+        d[m] = d[n] + 1;
+        fila.push(m);
+      }
+    }
+    if (q.rumos.size > 40) q.rumos.clear();
+    q.rumos.set(alvo, d);
+    return d;
+  }
+  /** Próximo ponto no caminho de (x, y) até (tx, ty) dentro de uma casa. */
+  function rumo(id, x, y, tx, ty) {
+    const q = comodo(id),
+      d = distancias(q, tx, ty),
+      i = Math.floor((x - q.x0) / MALHA),
+      j = Math.floor((y - q.y0) / MALHA);
+    let melhor = 65535,
+      p = [tx, ty];
+    for (let a = -2; a <= 2; a++)
+      for (let b = -2; b <= 2; b++) {
+        const u = i + a,
+          v = j + b;
+        if (u < 0 || v < 0 || u >= q.w || v >= q.h) continue;
+        const k = d[v * q.w + u];
+        if (k < melhor && k > 2 && !(Math.abs(a) + Math.abs(b) > 2)) {
+          melhor = k;
+          p = [q.x0 + (u + 0.5) * MALHA, q.y0 + (v + 0.5) * MALHA];
+        }
+      }
+    return melhor === 65535 ? [tx, ty] : p;
+  }
+
+  // ------------------------------------------------------------ itens da mochila no chão
+  const CASA = 100000; // números dos itens de dentro das casas: CASA + casa * 8 + n
+  const chao = new Map(), // número -> { id, tipo, n, x, y, casa }
+    pegos = new Set(); // itens do começo do jogo que alguém já levou
+  let proximoItem = 5000; // itens largados durante o jogo
+  // o que aparece por aí: [tipo, chance, quantidade máxima]
+  const SORTE = [
+    ['pano', 16, 3],
+    ['sucata', 16, 3],
+    ['fita', 11, 2],
+    ['agua', 11, 2],
+    ['comida', 11, 2],
+    ['municao', 9, 8],
+    ['tabua', 8, 2],
+    ['curativo', 7, 1],
+    ['alcool', 6, 1],
+    ['polvora', 6, 2],
+    ['mochila', 2, 1],
+    ['kit', 1.5, 1],
+    ['reparo', 1.5, 1],
+    ['bastao', 1.5, 1],
+    ['pistola', 0.8, 1],
+  ];
+  const TOTAL = SORTE.reduce((s, q) => s + q[1], 0);
+  function sortear(r) {
+    let k = r() * TOTAL;
+    const [tipo, , max] = SORTE.find((q) => (k -= q[1]) <= 0) || SORTE[0];
+    return [tipo, tipo === 'municao' ? 3 + Math.floor(r() * (max - 2)) : 1 + Math.floor(r() * max)];
+  }
+  function espalharItens() {
+    const r = rng(5113),
+      ruas = roads.filter((q) => q.w >= 6);
+    for (let i = 0; i < 900; i++) {
+      const rua = choice(ruas, r),
+        k = Math.floor(r() * (rua.p.length - 1)),
+        t = r(),
+        [a, b] = [rua.p[k], rua.p[k + 1]],
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        n = (r() < 0.5 ? -1 : 1) * (rua.w / 2 + 0.2 + r() * 0.8),
+        x = a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / l) * n,
+        y = a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / l) * n,
+        [tipo, qtd] = sortear(r);
+      if (!blocked(x, y) && !onWater(x, y)) chao.set(i, { id: i, tipo, n: qtd, x, y, casa: null });
+    }
+  }
+  const linhaItem = (o, on) => [o.id, o.tipo, o.n, n2(o.x), n2(o.y), o.casa ?? -1, on];
+  const n2 = (v) => Math.round(v * 100) / 100;
+  /** Põe um item novo no chão (só quem manda no mundo). */
+  function novoItem(tipo, n, x, y, casa = null) {
+    mudar({ itens: [linhaItem({ id: proximoItem, tipo, n, x, y, casa }, 1)] });
   }
 
   // ------------------------------------------------------------ cargas
   function iniciar() {
+    espalharItens();
     const r = rng(9041),
       tipos = Object.keys(NOMES),
       ruas = roads.filter((q) => q.w >= 6);
@@ -140,11 +309,12 @@ const Mundo = (() => {
         onWater(x, y)
       )
         continue;
-      Veiculos.novo(prop('carroca', x, y, 7000 + postas++, dx, dy), r);
+      Veiculos.novo(prop('carroca', x, y, 7000 + postas++, dx, dy));
       if (rua === inicio) nestaRua++;
     }
     comeco = {
       veic: Veiculos.lista.map((c) => [c.x, c.y, c.dx, c.dy, c.quebrado]),
+      itens: [...chao.values()].map((o) => ({ ...o })),
       cargas: cargas.map((o) => ({ ...o })),
     };
   }
@@ -179,6 +349,12 @@ const Mundo = (() => {
       });
       realocar(c);
     });
+    chao.clear();
+    pegos.clear();
+    comodos.clear();
+    for (const o of comeco.itens) chao.set(o.id, { ...o });
+    proximoItem = 5000;
+    if (indoors) room = comodo(indoors.id);
     cargas.splice(0, cargas.length, ...comeco.cargas.map((o) => ({ ...o })));
     Zumbis.reiniciar();
     meu = null;
@@ -187,7 +363,7 @@ const Mundo = (() => {
 
   // ------------------------------------------------------------ quem está no mapa
   function lugar() {
-    return meu || (indoors ? outside : player);
+    return meu || player;
   }
   function eu() {
     const p = lugar();
@@ -196,9 +372,10 @@ const Mundo = (() => {
       eu: true,
       x: p.x,
       y: p.y,
+      fx: face[0],
+      fy: face[1],
+      nome: window.__online?.nome || 'Você',
       casa: indoors ? indoors.id : null,
-      ix: player.x,
-      iy: player.y,
       carro: meu ? meu.i : null,
       corre: moving && keys.has('shift'),
       luz: light,
@@ -237,6 +414,13 @@ const Mundo = (() => {
     if (q === meuId) aviso(texto);
     else if (papel === 'host') rede.mundo({ aviso: texto }, q);
   };
+  /** Mudança que só interessa a um jogador. */
+  const soPara = (q, d) => {
+    if (q === meuId) aplicar(d);
+    else if (papel === 'host') rede.mundo(d, q);
+  };
+  const achar = (id) => jogadores().find((j) => j.id === id);
+  const qtd = (n) => Number.isInteger(n) && n > 0 && n <= 99;
 
   /** Roda só em quem manda no mundo. "q" é o jogador que pediu. */
   function executar(q, a) {
@@ -247,6 +431,8 @@ const Mundo = (() => {
         if (!houses[a.id]) return;
         const p = porta(a.id);
         if (a.op === 'luz') mudarPorta(a.id, { luz: !p.luz }, 'interruptor');
+        else if (a.op === 'consertar')
+          mudarPorta(a.id, { quebrada: false, aberta: false, vida: 100 }, 'montar');
         else if (a.op === 'bater') {
           const e = entrada(houses[a.id]);
           if (e) mudar({ sons: [['pancada', e.x, e.y]], bateram: a.id });
@@ -342,6 +528,38 @@ const Mundo = (() => {
       case 'ruido':
         if ([a.x, a.y, a.r].every(Number.isFinite)) Zumbis.ruido(a.x, a.y, Math.min(40, a.r));
         return;
+      case 'tiro':
+        if (![a.x, a.y, a.tx, a.ty].every(Number.isFinite)) return;
+        Zumbis.ruido(a.x, a.y, 32);
+        return mudar({ tiro: [a.x, a.y, a.tx, a.ty, q] });
+      case 'catar': {
+        // de novo o id: o pedido pode chegar antes de eu abrir essa casa
+        if (Number.isInteger(a.id) && a.id >= CASA) {
+          const casa = Math.floor((a.id - CASA) / 8);
+          if (houses[casa] && entrada(houses[casa])) comodo(casa);
+        }
+        const o = chao.get(a.id);
+        if (!o) return;
+        mudar({ itens: [linhaItem(o, 0)] });
+        return soPara(q, { ganhou: [o.tipo, o.n] });
+      }
+      case 'soltarItem':
+        if (!Mochila.existe(a.tipo) || !qtd(a.n) || !num(a.x) || !num(a.y)) return;
+        return novoItem(a.tipo, a.n, a.x, a.y, houses[a.casa] ? a.casa : null);
+      case 'doar': {
+        if (!Mochila.existe(a.tipo) || !qtd(a.n)) return;
+        const de = achar(q),
+          para = achar(a.para);
+        if (!para || (de && Math.hypot(de.x - para.x, de.y - para.y) > 10)) {
+          falar(q, 'Ele saiu de perto. O item voltou para você.');
+          return soPara(q, { ganhou: [a.tipo, a.n] });
+        }
+        soPara(para.id, { ganhou: [a.tipo, a.n], de: de?.nome || 'Um amigo' });
+        return falar(q, `Você deu ${Mochila.ITENS[a.tipo].nome.toLowerCase()} para ${para.nome}.`);
+      }
+      case 'reparar':
+        if (!c || c.type !== 'car') return;
+        return mudar({ reparo: c.i, sons: [['montar', c.x, c.y]] });
       case 'buzina':
         if (!c || !c.ocup.includes(q)) return;
         Zumbis.ruido(c.x, c.y, 30);
@@ -383,7 +601,7 @@ const Mundo = (() => {
       c.puxadoPor = Veiculos.lista[l[4]] ? l[4] : null;
       c.farol = !!l[5];
       c.quebrado = !!l[6];
-      c.carga = (Array.isArray(l[7]) ? l[7] : []).filter((t) => Object.hasOwn(NOMES, t)).slice(0, 8);
+      c.carga = (Array.isArray(l[7]) ? l[7] : []).filter((t) => Object.hasOwn(NOMES, t)).slice(0, 12);
       c.mexido = true;
     }
     if (Array.isArray(d.mov)) Veiculos.receberMov(d.mov);
@@ -402,6 +620,31 @@ const Mundo = (() => {
         cargas[l[0]].on = !!l[4];
         cargas[l[0]].mexida = true;
       }
+    for (const l of Array.isArray(d.itens) ? d.itens : []) {
+      if (!Array.isArray(l) || !Number.isInteger(l[0]) || !Mochila.existe(l[1])) continue;
+      if (!l[6]) {
+        pegos.add(l[0]);
+        chao.delete(l[0]);
+      } else if (qtd(l[2]) && num(l[3]) && num(l[4]) && chao.size < 6000) {
+        chao.set(l[0], {
+          id: l[0],
+          tipo: l[1],
+          n: l[2],
+          x: l[3],
+          y: l[4],
+          casa: houses[l[5]] ? l[5] : null,
+        });
+        if (l[0] < CASA) proximoItem = Math.max(proximoItem, l[0] + 1);
+      }
+    }
+    if (Array.isArray(d.ganhou)) Mochila.receber(d.ganhou[0], d.ganhou[1], d.de && String(d.de).slice(0, 16));
+    if (Array.isArray(d.tiro) && d.tiro.slice(0, 4).every(num) && d.tiro[4] !== meuId) riscar(d.tiro);
+    if (d.reparo !== undefined && Veiculos.lista[d.reparo]) {
+      const c = Veiculos.lista[d.reparo];
+      c.quebrado = false;
+      c.vida = 100;
+      c.mexido = true;
+    }
     for (const l of Array.isArray(d.maos) ? d.maos : [])
       if (Array.isArray(l) && num(l[0])) {
         if (Object.hasOwn(NOMES, l[1])) maos.set(l[0], l[1]);
@@ -441,16 +684,17 @@ const Mundo = (() => {
     } else if (antes) {
       if (antes.ocup[0] === null) Veiculos.soltos.add(antes); // segue rolando até parar
       // desce ao lado do carro, no primeiro lugar livre
+      const { a, l } = antes.m;
       let p = null;
       for (const [u, v] of [
-        [0.2, -1.55],
-        [0.2, 1.55],
-        [-3, 0],
-        [3, 0],
-        [-3, 1.6],
-        [3, -1.6],
-        [0, 2.6],
-        [0, -2.6],
+        [0.2, -l - 0.6],
+        [0.2, l + 0.6],
+        [-a - 0.8, 0],
+        [a + 0.8, 0],
+        [-a - 0.8, l],
+        [a + 0.8, -l],
+        [0, l + 1.7],
+        [0, -l - 1.7],
       ]) {
         const [x, y] = Veiculos.noMundo(antes, u, v);
         if (!blocked(x, y) && !onWater(x, y)) {
@@ -523,7 +767,8 @@ const Mundo = (() => {
     if (indoors) {
       const id = indoors.id,
         p = porta(id);
-      if (player.y > room.h - 1.7 && Math.abs(player.x - room.w * 0.35) < 1.8) {
+      const e = entrada(indoors);
+      if (Math.hypot(player.x - e.dx, player.y - e.dy) < 1.5) {
         if (!p.trancada) por('E', 'Sair pela porta', sairDaCasa);
         if (!p.quebrada) {
           if (!p.trancada)
@@ -536,6 +781,7 @@ const Mundo = (() => {
         }
       }
       por('L', p.luz ? 'Apagar a luz' : 'Acender a luz', () => pedir({ k: 'porta', id, op: 'luz' }));
+      acaoDeItem(por);
     } else {
       const { x, y } = player,
         carro = pertoDeVeiculo(
@@ -574,6 +820,7 @@ const Mundo = (() => {
         if (cabe) por('Q', 'Pôr n' + nomeV(v), () => pedir({ k: 'por', i: v.i }));
         else por('Q', 'Largar ' + NOMES[mao].nome, () => pedir({ k: 'largar', ...aFrente(0.7) }));
       } else {
+        acaoDeItem(por);
         const c = cargaPerto(x, y);
         if (c) por('Q', 'Pegar ' + NOMES[c.tipo].nome, () => pedir({ k: 'pegar', id: c.id }));
         else if (v && v.carga.length)
@@ -586,11 +833,36 @@ const Mundo = (() => {
       por('Z', mao === 'agua' ? 'Beber' : 'Comer', () => pedir({ k: 'consumir' }));
     return l;
   }
+  function acaoDeItem(por) {
+    const o = itemPerto(player.x, player.y);
+    if (!o) return;
+    const nome = Mochila.ITENS[o.tipo].nome + (o.n > 1 ? ' ×' + o.n : '');
+    por('Q', 'Pegar ' + nome, () => {
+      if (Mochila.cabem(o.tipo) < o.n) aviso('A mochila está cheia. Aperte B para liberar espaço.');
+      else pedir({ k: 'catar', id: o.id });
+    });
+  }
+  function itemPerto(x, y) {
+    const casa = indoors ? indoors.id : null;
+    let melhor = 1.5,
+      achado = null;
+    for (const o of chao.values()) {
+      if (o.casa !== casa || Math.abs(o.x - x) > 1.6 || Math.abs(o.y - y) > 1.6) continue;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < melhor) {
+        melhor = d;
+        achado = o;
+      }
+    }
+    return achado;
+  }
+  /** Ponto livre logo à frente, para largar coisas. */
   function aFrente(d) {
-    const [fx, fy] = paraMundo(...face),
-      x = player.x + fx * d,
-      y = player.y + fy * d;
-    return blocked(x, y) || onWater(x, y) ? { x: player.x, y: player.y } : { x, y };
+    const x = player.x + face[0] * d,
+      y = player.y + face[1] * d,
+      casa = indoors ? indoors.id : null,
+      ruim = indoors ? roomBlocked(x, y) : blocked(x, y) || onWater(x, y);
+    return ruim ? { x: player.x, y: player.y, casa } : { x, y, casa };
   }
   function cargaPerto(x, y) {
     let melhor = 1.4,
@@ -616,19 +888,20 @@ const Mundo = (() => {
 
   function entrarNaCasa(casa) {
     const e = entrada(casa);
-    outside = { x: e.px, y: e.py };
-    indoors = casa;
     room = comodo(casa.id);
-    player.x = room.w * 0.35;
-    player.y = room.h - 0.55;
+    indoors = casa;
+    player.x = e.dx;
+    player.y = e.dy;
+    face = [-e.nx, -e.ny];
     Som.tocar('porta');
     started = true;
   }
   function sairDaCasa() {
-    Object.assign(player, { x: outside.x, y: outside.y });
-    indoors = outside = null;
-    cx = player.x;
-    cy = player.y;
+    const e = entrada(indoors);
+    player.x = e.px;
+    player.y = e.py;
+    face = [e.nx, e.ny];
+    indoors = room = null;
     Som.tocar('porta');
   }
 
@@ -671,6 +944,10 @@ const Mundo = (() => {
       mov: mexidos.map((c) => [c.i, c.x, c.y, c.dx, c.dy, 0, 0, c.vida, 0]),
       cargas: cargas.filter((o) => o.mexida).map((o) => [o.id, o.tipo, o.x, o.y, +o.on]),
       maos: [...maos],
+      itens: [
+        ...[...pegos].map((id) => [id, 'pano', 1, 0, 0, -1, 0]),
+        ...[...chao.values()].filter((o) => o.id >= 5000 && o.id < CASA).map((o) => linhaItem(o, 1)),
+      ],
       zs: Zumbis.paraEnviar(true),
     };
   }
@@ -722,12 +999,30 @@ const Mundo = (() => {
     else if (papel === 'host') rede.mundo({ dano: [dano, z.x, z.y] }, j.id);
   }
 
+  // riscos dos tiros, desenhados por um instante
+  const riscos = [];
+  function riscar([x, y, tx, ty]) {
+    riscos.push({ x, y, tx, ty, t: time });
+    if (riscos.length > 20) riscos.shift();
+    Luz.clarao(x, y);
+    Som.tocar('tiro', x, y);
+  }
+
   return {
     iniciar,
     porta,
     entrada,
     portaPerto,
     comodo,
+    rumo,
+    chao,
+    itemPerto,
+    aFrente,
+    novoItem,
+    sortear,
+    riscos,
+    riscar,
+    carroPerto: (x, y, d) => pertoDeVeiculo(x, y, d, (o) => o.type === 'car'),
     cargas,
     maos,
     jogadores,

@@ -3,10 +3,10 @@
 // servidor com contas no Supabase (npm start). Nos dois: outros sobreviventes no
 // mapa, chat de texto (Enter) e chat de voz WebRTC (V). Quem está no comando (o host
 // da sala, ou o primeiro a entrar no servidor) calcula zumbis, portas e cargas.
-// Carregado depois do jogo.js; usa o estado dele (player, face, paraMundo...).
+// Carregado depois do jogo.js; usa o estado dele (player, face...).
 (() => {
   'use strict';
-  const PROTOCOL = 2;
+  const PROTOCOL = 3;
   const SEND_RATE = 15; // estados por segundo
   const INTERP = 110; // ms de atraso para suavizar os outros
   const VOICE = { full: 6, range: 35 }; // metros: volume cheio / alcance da voz
@@ -18,9 +18,7 @@
     connected = false,
     ping = 0,
     lastSent = null;
-  let lastFx = 0,
-    lastFy = 1,
-    myBubble = null,
+  let myBubble = null,
     chatOpen = false;
   const remotes = new Map();
 
@@ -36,8 +34,7 @@
     return e;
   };
   const main = document.querySelector('main');
-  const btn = h('button', { id: 'onlineBtn', title: 'Jogar online', type: 'button', text: 'ONLINE' });
-  document.querySelector('.headerRight').prepend(btn);
+  const btn = document.getElementById('onlineBtn');
 
   const nameIn = h('input', {
     id: 'onName',
@@ -90,7 +87,8 @@
 
   const netEl = h('p', { class: 'onNet', text: 'OFFLINE' });
   const list = h('ul', { class: 'onList' });
-  const voiceBtn = h('button', { type: 'button', text: 'Entrar na voz' });
+  const voiceTxt = h('span', { text: 'Entrar na voz' });
+  const voiceBtn = h('button', { type: 'button', class: 'botao' }, h('i', { class: 'ic ic-voz' }), voiceTxt);
   const modeSel = h(
     'select',
     { 'aria-label': 'Modo do microfone' },
@@ -260,7 +258,7 @@
     });
     addChat({ system: true, text: 'Enter para conversar · V para falar (depois de entrar na voz).' });
     btn.classList.add('on');
-    btn.textContent = 'ONLINE ●';
+    btn.title = 'Quem está jogando e chat de voz';
     chat.hidden = false;
     panel.hidden = false;
     refreshList();
@@ -280,7 +278,7 @@
     netEl.textContent = 'DESCONECTADO';
     netEl.classList.add('bad');
     btn.classList.remove('on');
-    btn.textContent = 'ONLINE';
+    btn.title = 'Jogar online';
     addChat({
       system: true,
       text: saindo
@@ -305,8 +303,7 @@
   const extras = (s) => ({
     pers: typeof s.pers === 'string' ? s.pers : 'sobrevivente',
     casa: houses[s.casa] ? s.casa : null,
-    ix: Number(s.ix) || 0,
-    iy: Number(s.iy) || 0,
+    arma: Mochila.existe(s.arma) ? s.arma : null,
     carro: Veiculos.lista[s.carro] ? s.carro : null,
     luz: !!s.luz,
     golpe: !!s.golpe,
@@ -320,8 +317,7 @@
       color: p.color,
       rx: p.x,
       ry: p.y,
-      sx: Number(p.ix) || 0, // posição suavizada dentro do cômodo
-      sy: Number(p.iy) || 0,
+      golpeT: 0,
       fx: p.fx ?? 0,
       fy: p.fy ?? 1,
       anim: p.anim || 'idle',
@@ -442,22 +438,17 @@
     const p = Mundo.lugar(),
       carro = Mundo.carro();
     if (!p) return;
-    if (face[0] || face[1])
-      [lastFx, lastFy] = indoors
-        ? [(face[0] + face[1]) / Math.SQRT2, (face[1] - face[0]) / Math.SQRT2]
-        : paraMundo(...face);
     const st = {
       t: 'state',
       x: Math.round(p.x * 100) / 100,
       y: Math.round(p.y * 100) / 100,
-      fx: Math.round(lastFx * 100) / 100,
-      fy: Math.round(lastFy * 100) / 100,
+      fx: Math.round(face[0] * 100) / 100,
+      fy: Math.round(face[1] * 100) / 100,
       anim: moving ? (keys.has('shift') ? 'run' : 'walk') : 'idle',
       inside: !!indoors,
       pers: meuPersonagem,
       casa: indoors ? indoors.id : null,
-      ix: indoors ? Math.round(player.x * 100) / 100 : 0,
-      iy: indoors ? Math.round(player.y * 100) / 100 : 0,
+      arma: Mochila.mao,
       carro: carro ? carro.i : null,
       luz: light,
       golpe: Zumbis.socoT > 0,
@@ -498,10 +489,8 @@
         r.rx = c.x;
         r.ry = c.y;
       }
-      r.sx += (r.ix - r.sx) * Math.min(1, dt * 12) || 0;
-      r.sy += (r.iy - r.sy) * Math.min(1, dt * 12) || 0;
-      if (Math.hypot(r.ix - r.sx, r.iy - r.sy) > 3) [r.sx, r.sy] = [r.ix, r.iy];
-      if (r.anim !== 'idle') r.ph += dt * (r.anim === 'run' ? 5.6 : 3.1) * 4;
+      r.golpeT = r.golpe ? Math.min(1, r.golpeT + dt / 0.3) : 0;
+      if (r.anim !== 'idle') r.ph += dt * (r.anim === 'run' ? 5.6 : 3.1) * 2.6;
     }
     voiceTick(dt);
     requestAnimationFrame(tick);
@@ -515,23 +504,21 @@
     for (const r of remotes.values()) {
       if (r.casa !== casa || (r.inside && casa === null) || r.carro !== null) continue;
       out.push({
-        type: 'other',
         id: r.id,
-        color: r.color,
         pers: r.pers,
         mao: Mundo.maos.get(r.id),
+        arma: r.arma,
+        golpe: r.golpe ? r.golpeT : null,
+        mira: r.arma === 'pistola' && r.golpe,
         luz: r.luz,
-        golpe: r.golpe,
-        x: casa === null ? r.rx : r.sx,
-        y: casa === null ? r.ry : r.sy,
+        x: r.rx,
+        y: r.ry,
+        z: casa === null ? 0.03 : 0.1,
         fx: r.fx,
         fy: r.fy,
-        dx: 0,
-        dy: 0,
         moving: r.anim !== 'idle',
         run: r.anim === 'run',
         ph: r.ph,
-        depth: r.ry,
       });
     }
     return out;
@@ -547,8 +534,7 @@
       fx: r.fx,
       fy: r.fy,
       casa: r.casa,
-      ix: r.sx,
-      iy: r.sy,
+      nome: r.name,
       carro: r.carro,
       corre: r.anim === 'run',
       luz: r.luz,
@@ -598,48 +584,33 @@
     lines.forEach((l, i) => g.fillText(l, Math.round(X), y + 8 + i * 10));
   }
 
-  // "sc" converte a posição no mapa (ou no cômodo "casa") para pixels da tela.
-  window.onlineDraw = (g, sc, s, casa) => {
+  // no carro, o nome do carona fica acima do nome do motorista
+  const alturaDoNome = (c, id) => (c ? c.m.alt + 0.5 + (c.ocup[1] === id ? 0.75 : 0) : 2.25);
+  // Nomes e balões de quem está na mesma casa (ou na rua, com casa = null).
+  window.onlineDraw = (g, casa) => {
     if (!connected) return;
     const now = performance.now(),
-      k = 1.5 / Graficos.v.escala; // letras do mesmo tamanho em qualquer resolução
+      k = 1.5;
     g.save();
-    g.setTransform(k, 0, 0, k, 0, 0);
+    g.scale(k, k);
     g.font = 'bold 8px Consolas, monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const nome = (x, y, alto, n, meu, v, fala, balao) => {
-      const [X, Yp] = sc(x, y),
-        topo = (Yp - alto * s) / k;
+      if (!Cena.visivel(x, y, alto, 1)) return;
+      const [X, Yp] = Cena.naTela(x, y, alto),
+        topo = Yp / k;
       tag(g, X / k, topo, n, meu, v, fala);
       bubble(g, X / k, topo - 6, balao, now);
     };
     for (const r of remotes.values()) {
       if (r.casa !== casa) continue;
-      const banco = r.carro === null ? 0 : Veiculos.lista[r.carro].ocup[1] === r.id ? 0.55 : 0;
-      nome(
-        casa === null ? r.rx : r.sx,
-        casa === null ? r.ry : r.sy,
-        2.4 + banco,
-        r.name,
-        false,
-        r.voice,
-        r.speaking,
-        r.bubble,
-      );
+      const alto = alturaDoNome(r.carro === null ? null : Veiculos.lista[r.carro], r.id);
+      nome(r.rx, r.ry, alto, r.name, false, r.voice, r.speaking, r.bubble);
     }
     const c = Mundo.carro(),
       p = casa === null && c ? c : player;
-    nome(
-      p.x,
-      p.y,
-      2.4 + (c && c.ocup[1] === myId ? 0.55 : 0),
-      myName,
-      true,
-      voice.enabled,
-      voice.speaking,
-      myBubble,
-    );
+    nome(p.x, p.y, alturaDoNome(c, myId), myName, true, voice.enabled, voice.speaking, myBubble);
     g.restore();
   };
 
@@ -689,7 +660,7 @@
 
   addEventListener('keydown', (e) => {
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (dialog.open || Menu.aberto() || document.getElementById('panel').open) return;
+    if (dialog.open || janelaAberta()) return;
     if ((e.key === 'Enter' || e.key.toLowerCase() === 't') && connected) {
       e.preventDefault();
       openChat();
@@ -870,7 +841,7 @@
     }
   }
   function refreshMic() {
-    voiceBtn.textContent = voice.enabled ? 'Sair da voz' : 'Entrar na voz';
+    voiceTxt.textContent = voice.enabled ? 'Sair da voz' : 'Entrar na voz';
     voiceBtn.classList.toggle('on', voice.enabled);
     if (mic.classList.contains('bad')) return;
     mic.textContent = !voice.enabled
@@ -915,6 +886,9 @@
     voice,
     get connected() {
       return connected;
+    },
+    get nome() {
+      return connected ? myName : null;
     },
     get chatOpen() {
       return chatOpen;

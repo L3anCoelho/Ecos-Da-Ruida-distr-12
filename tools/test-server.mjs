@@ -84,7 +84,7 @@ function client(name, pass) {
         }),
     };
     ws.on('open', () => {
-      c.send({ t: 'hello', v: 2, name, pass });
+      c.send({ t: 'hello', v: 3, name, pass });
       resolve(c);
     });
     ws.on('error', reject);

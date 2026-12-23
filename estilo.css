@@ -1,7 +1,11 @@
 /* Visual do jogo Várzea · Vila Itaim: painéis, textos e cores da interface. */
-/* ======================================================================
-   BASE — reset, página inteira e fonte
-   ====================================================================== */
+:root {
+  --fg: #eeead8;
+  --apagado: #b4b6a1;
+  --ouro: #dec086;
+  --painel: #18211eea;
+  --borda: #6d705a;
+}
 * {
   box-sizing: border-box;
 }
@@ -14,13 +18,133 @@ body {
 body {
   display: flex;
   flex-direction: column;
-  background: #101512;
-  color: #e7e6d7;
-  font-family: Consolas, monospace;
+  background: #18211e;
+  color: var(--fg);
+  font-family: Consolas, 'DejaVu Sans Mono', monospace;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+a {
+  color: inherit;
+}
+kbd {
+  font:
+    bold 11px Consolas,
+    monospace;
+  background: #17201d;
+  border: 1px solid #a88f5f;
+  color: #ecd9a8;
+  padding: 1px 5px;
+}
+strong,
+h2,
+h3 {
+  letter-spacing: 0.02em;
 }
 
 /* ======================================================================
-   CABEÇALHO E RODAPÉ — faixas do topo e de baixo
+   BOTÕES E ÍCONES: moldura e desenhos da pasta interface/
+   ====================================================================== */
+.botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 3px 9px;
+  font-size: 13px;
+  background: none;
+  border: 7px solid transparent;
+  border-image: url(interface/moldura.png) 21 fill / 7px stretch;
+  image-rendering: pixelated;
+  text-shadow: 0 1px 0 #0a0f0c;
+}
+.botao[hidden] {
+  display: none;
+}
+.botao:hover:not(:disabled) {
+  filter: brightness(1.25);
+}
+.botao:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.ic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: url(interface/icones.png) 0 0 / 1700% 100%;
+  image-rendering: pixelated;
+}
+/* ordem da lista ICONES do tools/sprites.py */
+.ic-carro {
+  background-position-x: 0%;
+}
+.ic-farol {
+  background-position-x: calc(100% / 16);
+}
+.ic-buzina {
+  background-position-x: calc(200% / 16);
+}
+.ic-voz {
+  background-position-x: calc(300% / 16);
+}
+.ic-online {
+  background-position-x: calc(400% / 16);
+}
+.ic-porta {
+  background-position-x: calc(500% / 16);
+}
+.ic-mapa {
+  background-position-x: calc(600% / 16);
+}
+.ic-fechar {
+  background-position-x: calc(700% / 16);
+}
+.ic-pausa {
+  background-position-x: calc(800% / 16);
+}
+.ic-direita {
+  background-position-x: calc(900% / 16);
+}
+.ic-luz {
+  background-position-x: calc(1000% / 16);
+}
+.ic-cadeado {
+  background-position-x: calc(1100% / 16);
+}
+.ic-gancho {
+  background-position-x: calc(1200% / 16);
+}
+.ic-comida {
+  background-position-x: calc(1300% / 16);
+}
+.ic-mao {
+  background-position-x: calc(1400% / 16);
+}
+.ic-mochila {
+  background-position-x: calc(1500% / 16);
+}
+.ic-arma {
+  background-position-x: calc(1600% / 16);
+}
+/* desenho de item da mochila (sprites/itens.png) */
+.icone {
+  flex: none;
+  display: inline-block;
+  width: 40px;
+  height: 40px;
+  background: url(sprites/itens.png) no-repeat;
+  image-rendering: pixelated;
+}
+
+/* ======================================================================
+   CABEÇALHO E RODAPÉ
    ====================================================================== */
 header,
 footer {
@@ -28,442 +152,408 @@ footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(14px, 3vw, 48px);
-  background: #121815;
+  gap: 16px;
+  padding: 0 clamp(12px, 2.4vw, 36px);
+  background: #18211e;
 }
 header {
-  height: 62px;
-  border-bottom: 1px solid #4a5244;
+  height: 58px;
+  border-bottom: 1px solid var(--borda);
 }
-
-/* ======================================================================
-   IDENTIDADE — logo VÁRZEA, divisor e textos pequenos
-   ====================================================================== */
 .identity,
 .headerRight {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 10px;
 }
-.identity strong {
+.identity strong,
+.menuTopo strong {
   font:
-    900 29px/0.9 Impact,
+    900 31px/1 Impact,
     'Arial Narrow',
     sans-serif;
-  letter-spacing: 0.045em;
-}
-.mark {
-  width: 29px;
-  height: 25px;
-  background: repeating-linear-gradient(118deg, #d5b56d 0 5px, transparent 5px 8px);
-  clip-path: polygon(0 0, 100% 0, 56% 100%, 42% 100%);
-}
-.divider {
-  height: 21px;
-  width: 1px;
-  background: #535b50;
-}
-.sub,
-.headerRight,
-small,
-.radarFoot,
-.north {
-  font-size: 10px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.03em;
 }
 .sub {
-  color: #afb5a3;
+  font-size: 12px;
+  color: var(--apagado);
 }
-.live,
-small i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  background: #bdd28a;
+.mark {
+  flex: none;
+  width: 27px;
+  height: 24px;
+  background: var(--ouro);
+  clip-path: polygon(0 0, 100% 0, 46% 100%);
 }
-
-/* ======================================================================
-   BOTÕES — estilo padrão (pausar, fechar, toque)
-   ====================================================================== */
-.headerRight button,
-button {
-  cursor: pointer;
-  color: inherit;
-  font: inherit;
+footer {
+  height: 34px;
+  font-size: 11px;
+  color: var(--apagado);
+  border-top: 1px solid var(--borda);
+  white-space: nowrap;
 }
-.headerRight button,
-#close,
-.touch button {
-  background: #252c26;
-  border: 1px solid #58604e;
-  padding: 5px 12px;
+footer div {
+  overflow: hidden;
+  padding: 4px 0;
+}
+footer kbd:not(:first-child) {
+  margin-left: 10px;
 }
 
 /* ======================================================================
-   ÁREA DO JOGO — canvas do bairro e vinheta escura nas bordas
+   ÁREA DO JOGO
    ====================================================================== */
 main {
   position: relative;
   overflow: hidden;
   flex: 1;
   min-height: 0;
-  background: #414a39;
+  background: #68734f;
 }
 #scene,
+#camada,
 .shade {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-canvas {
+#scene {
   image-rendering: pixelated;
+  touch-action: none;
+  cursor: crosshair;
 }
+#scene.girando {
+  cursor: grabbing;
+}
+#camada,
 .shade {
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 51% 56%, transparent 42%, #0b161c33 78%, #080f15aa),
-    linear-gradient(180deg, #141c2080, transparent 20%, transparent 84%, #11191266);
 }
-
-/* ======================================================================
-   ELEMENTOS SOBRE O MAPA — posicionados por cima do canvas
-   ====================================================================== */
+.shade {
+  background:
+    linear-gradient(180deg, #11191766, transparent 17%, transparent 86%, #11191744),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, #0c141244);
+}
+.semGL {
+  position: absolute;
+  inset: 30% 20% auto;
+  padding: 18px;
+  background: var(--painel);
+  text-align: center;
+  line-height: 1.5;
+}
 .location,
 .radar,
 .status,
 .action,
-.touch {
+.painelCarro,
+.touch,
+.toqueAtacar {
   position: absolute;
 }
 
-/* ======================================================================
-   LOCAL — nome do bairro e da rua (canto superior esquerdo)
-   ====================================================================== */
+/* Bairro, rua e hora (canto superior esquerdo) */
 .location {
-  top: 4.5%;
-  left: 3%;
+  top: 18px;
+  left: clamp(12px, 2.4vw, 36px);
   pointer-events: none;
-  text-shadow: 0 2px 5px #101911;
-}
-.location small,
-.status small {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #e2c382;
-  font-weight: bold;
-}
-.location small i {
-  height: 2px;
-  width: 23px;
-  background: #ddbb77;
+  text-shadow: 0 1px 4px #101911;
 }
 .location h1 {
-  font:
-    900 clamp(33px, 4vw, 60px)/1 Impact,
-    'Arial Narrow',
-    sans-serif;
-  margin: 8px 0 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.025em;
+  margin: 0 0 4px;
 }
-.location h1 span {
-  color: #d6af60;
+.location img {
+  display: block;
+  width: clamp(130px, 16vw, 222px);
+  height: auto;
+  image-rendering: pixelated;
 }
 .location p {
-  margin: 0;
+  margin: 0 0 3px 4px;
   font-size: 13px;
 }
-
-/* ======================================================================
-   RADAR — minimapa (canto superior direito)
-   ====================================================================== */
-.radar {
-  top: 4.5%;
-  right: 3%;
-}
-.radar button {
-  position: relative;
-  padding: 4px;
-  border: 1px solid #989d7899;
-  background: #17201ce8;
-  box-shadow: 0 4px 16px #0004;
-}
-.radar canvas {
-  display: block;
-  width: clamp(104px, 12vw, 172px);
-}
-.north {
-  position: absolute;
-  top: 9px;
-  right: 8px;
-  color: #ddd5b7;
-}
-.radarFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 4px 2px;
-  font-size: 9px;
-  color: #d4cfb3;
-}
-
-/* ======================================================================
-   SOBREVIVENTE — barras de vida e estado (canto inferior esquerdo)
-   ====================================================================== */
-.status {
-  left: 3%;
-  bottom: 4%;
-  background: #16211dea;
-  border-left: 3px solid #b4bc83;
-  padding: 12px 17px;
-}
-.status span {
-  font-size: 11px;
-  color: #c6c8b9;
-}
-.bars {
-  display: flex;
-  gap: 3px;
-  margin: 7px 0;
-}
-.bars i {
-  width: 14px;
-  height: 4px;
-  background: #adc389;
-}
-.bars .off {
-  background: #4f5549;
-}
-
-/* ======================================================================
-   RODAPÉ — lista de teclas e créditos do OpenStreetMap
-   ====================================================================== */
-footer {
-  height: 37px;
-  font-size: 10px;
-  color: #abb5a5;
-  border-top: 1px solid #444d40;
-}
-kbd {
-  font:
-    10px Consolas,
-    monospace;
-  background: #30362c;
-  border: 1px solid #656d58;
-  color: #e0dfc8;
-  padding: 1px 4px;
-  border-radius: 2px;
-}
-footer kbd:not(:first-child) {
-  margin-left: 12px;
-}
-a {
-  color: inherit;
-}
-
-/* ======================================================================
-   AÇÃO — botão "[E] Entrar no imóvel" no centro de baixo
-   ====================================================================== */
-.action {
-  bottom: 5%;
-  left: 50%;
-  transform: translateX(-50%);
-}
-.action button,
-#resume {
-  border: 1px solid #bcb48a;
-  background: #222d24;
-  color: #ede6c9;
-  padding: 9px 15px;
-}
-
-/* ======================================================================
-   TOQUE — setas na tela para celular
-   ====================================================================== */
-.touch {
-  display: none;
-  bottom: 3%;
-  right: 3%;
-  text-align: center;
-  touch-action: none;
-}
-
-/* ======================================================================
-   PAINEL CENTRAL — pausa, mapa do setor e "você foi alcançado"
-   ====================================================================== */
-dialog {
-  width: min(640px, 92vw);
-  max-height: 90vh;
-  background: #18221e;
-  border: 1px solid #909578;
-  color: #e3e2d0;
-  padding: 20px;
-  box-shadow: 0 10px 70px #0008;
-}
-dialog::backdrop {
-  background: #09120eca;
-  backdrop-filter: blur(3px);
-}
-.panelHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #d7ba79;
-}
-h2 {
-  font:
-    800 32px Impact,
-    sans-serif;
-  text-transform: uppercase;
-  margin: 8px 0;
-}
-#atlas {
-  width: 100%;
-  max-height: 52vh;
-  object-fit: contain;
-  background: #141e18;
-}
-dialog p {
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-/* ======================================================================
-   TELAS DE TOQUE — mostra as setas
-   ====================================================================== */
-@media (pointer: coarse) {
-  .touch {
-    display: block;
-  }
-}
-
-/* ======================================================================
-   TELAS PEQUENAS — esconde detalhes e compacta o layout
-   ====================================================================== */
-@media (max-width: 620px) {
-  header {
-    height: 48px;
-  }
-  .sub,
-  .divider,
-  footer div {
-    display: none;
-  }
-  footer {
-    height: 23px;
-    justify-content: flex-end;
-  }
-  .radar {
-    top: 12px;
-  }
-  .location {
-    top: 16px;
-  }
-  .status {
-    padding: 7px;
-  }
-  .action {
-    bottom: 20%;
-  }
-  .headerRight {
-    gap: 7px;
-    font-size: 9px;
-  }
-}
-
-/* ======================================================================
-   VIAGENS — botões de destino dentro do mapa do setor
-   ====================================================================== */
-#trips:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 9px 0;
-}
-#trips button {
-  background: #29372d;
-  border: 1px solid #67765c;
-  color: #e6dec3;
-  padding: 6px 8px;
-  font-size: 11px;
-}
-
-/* ======================================================================
-   HORA, FPS, AVISOS E PAINEL DO CARRO
-   ====================================================================== */
-.location #hora,
-.location #fps {
-  margin-top: 5px;
-  color: #e2c382;
+.location #hora {
+  color: var(--ouro);
 }
 .location #fps {
   color: #bdd28a;
 }
+
+/* Radar (canto superior direito) */
+.radar {
+  top: 18px;
+  right: clamp(12px, 2.4vw, 36px);
+  width: 184px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+}
+#mapButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#mini {
+  display: block;
+  width: 100%;
+}
+.rumo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 9px;
+  font-size: 12px;
+}
+.rumo strong {
+  flex: 1;
+  white-space: nowrap;
+  color: var(--ouro);
+}
+.rumo button {
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  font-size: 16px;
+  background: #2c372f;
+  border: 1px solid var(--borda);
+}
+.rumo button:hover {
+  border-color: var(--ouro);
+}
+
+/* Sobrevivente (canto inferior esquerdo) */
+.status {
+  left: clamp(12px, 2.4vw, 36px);
+  bottom: 18px;
+  min-width: 178px;
+  padding: 10px 14px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  pointer-events: none;
+}
+.status small {
+  display: block;
+  font-size: 10px;
+  color: var(--apagado);
+}
+.status > strong {
+  display: block;
+  margin: 2px 0 7px;
+  font-size: 17px;
+}
+.status > span {
+  font-size: 12px;
+  color: var(--apagado);
+}
+.vida {
+  height: 7px;
+  margin-bottom: 7px;
+  background: #434b3e;
+}
+.vida i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #a9bd7c;
+  transition: width 0.2s;
+}
+.vida i.baixa {
+  background: #d0694c;
+}
+#naMao {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+#naMao .icone {
+  width: 30px;
+  height: 30px;
+}
+
+/* Carro (canto inferior direito) */
+.painelCarro {
+  right: clamp(12px, 2.4vw, 36px);
+  bottom: 18px;
+  width: 172px;
+  padding: 8px 14px 11px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  text-align: right;
+  pointer-events: none;
+}
+.painelCarro[hidden] {
+  display: none;
+}
+#fotoCarro {
+  display: block;
+  width: 96px;
+  height: 72px;
+  margin: 0 0 0 auto;
+  background: url(sprites/veiculos.png) 0 0 / 1500% auto;
+  background-size: 1440px 96px;
+  background-position-y: 50%;
+  image-rendering: pixelated;
+}
+#nomeCarro {
+  font-size: 13px;
+  color: var(--ouro);
+}
+.painelCarro p {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--apagado);
+}
+.painelCarro b {
+  font:
+    900 36px/1.05 Impact,
+    'Arial Narrow',
+    sans-serif;
+  color: var(--fg);
+}
+.painelCarro small {
+  display: block;
+  font-size: 12px;
+  color: var(--apagado);
+}
+
+/* Ações e avisos (centro) */
 .action {
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: max-content;
-  max-width: 56%;
+  max-width: min(56%, 720px);
 }
 .aviso {
   position: absolute;
   left: 50%;
-  top: 17%;
+  top: 15%;
   transform: translateX(-50%);
   margin: 0;
-  padding: 8px 14px;
+  padding: 9px 16px;
   max-width: 70%;
-  background: #16211dea;
-  border-left: 3px solid #d7ba79;
-  font-size: 13px;
+  background: var(--painel);
+  border: 1px solid #a88f5f;
+  font-size: 14px;
   text-align: center;
   pointer-events: none;
 }
 .aviso:empty {
   display: none;
 }
-.painelCarro {
-  position: absolute;
-  right: 3%;
-  bottom: 4%;
-  min-width: 128px;
-  padding: 10px 16px;
-  background: #16211dea;
-  border-right: 3px solid #d7ba79;
-  text-align: right;
-  pointer-events: none;
-}
-.painelCarro p {
-  margin: 0 0 4px;
-  font-size: 11px;
-  color: #c6c8b9;
-}
-.painelCarro b {
-  font:
-    900 38px/1 Impact,
-    'Arial Narrow',
-    sans-serif;
-  color: #e7e6d7;
-}
-.painelCarro small {
-  display: block;
-  color: #e2c382;
-}
-.painelCarro[hidden] {
+
+/* Toque (celular) */
+.touch,
+.toqueAtacar {
   display: none;
+}
+.touch {
+  bottom: 14px;
+  left: 14px;
+  text-align: center;
+  touch-action: none;
+}
+.touch button {
+  width: 50px;
+  height: 46px;
+  background: #18211ecc;
+  border: 1px solid var(--borda);
+}
+.toqueAtacar {
+  right: 16px;
+  bottom: 30px;
 }
 
 /* ======================================================================
-   OPÇÕES DE GRÁFICOS — na pausa (Esc) e no menu inicial
+   JANELAS: mochila, pausa, mapa, menu e login
    ====================================================================== */
+dialog {
+  width: min(640px, 94vw);
+  max-height: 94vh;
+  overflow: auto;
+  background: #18211e;
+  border: 1px solid #a88f5f;
+  color: var(--fg);
+  padding: 18px 20px;
+  box-shadow: 0 14px 60px #000a;
+}
+dialog::backdrop {
+  background: #0a110eb8;
+}
+dialog p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+dialog button:focus-visible,
+dialog input:focus-visible,
+dialog select:focus-visible,
+.botao:focus-visible {
+  outline: 2px solid #e8bf68;
+  outline-offset: 2px;
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.panelHead h2 {
+  flex: 1;
+}
+.panelHead button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: #2c372f;
+  border: 1px solid var(--borda);
+}
+h2 {
+  margin: 0;
+  font-size: 23px;
+  color: var(--ouro);
+}
+#atlas {
+  display: block;
+  width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+  background: #202e26;
+}
+#trips:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+#trips button {
+  background: #2c372f;
+  border: 1px solid var(--borda);
+  padding: 7px 10px;
+  font-size: 12px;
+}
+#trips button:hover {
+  border-color: var(--ouro);
+}
+.panelBotoes {
+  display: flex;
+  gap: 8px;
+}
+
+/* Opções de gráficos: na pausa (Esc) e no menu inicial */
 .opcoes:not([hidden]) {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 18px;
+  gap: 8px 22px;
   margin: 12px 0 16px;
 }
 .opcoes label {
@@ -471,37 +561,182 @@ dialog p {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .opcoes select {
-  min-width: 112px;
+  min-width: 116px;
   padding: 6px 8px;
   background: #101512;
-  border: 1px solid #58604e;
-  color: #e7e6d7;
+  border: 1px solid var(--borda);
+  color: var(--fg);
   font: inherit;
-}
-.panelBotoes {
-  display: flex;
-  gap: 8px;
-}
-#irMenu {
-  border: 1px solid #58604e;
-  background: #1c2520;
-  color: #d9d6c0;
-  padding: 9px 15px;
 }
 
 /* ======================================================================
-   TELA INICIAL — apelido, personagens e modos de jogo
+   MOCHILA
+   ====================================================================== */
+#mochila {
+  width: min(980px, 96vw);
+}
+#mochilaPeso {
+  font-size: 13px;
+  color: var(--apagado);
+}
+.mochilaPartes {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.ficha {
+  text-align: center;
+}
+#mochilaRetrato {
+  width: 144px;
+  height: 144px;
+  margin: 0 auto 8px;
+  background-color: #27322b;
+  image-rendering: pixelated;
+}
+.ficha strong {
+  display: block;
+  font-size: 16px;
+}
+.ficha span {
+  font-size: 12px;
+  color: var(--apagado);
+}
+.ficha .vida {
+  margin-top: 10px;
+}
+#espacos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.espaco {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  height: 78px;
+  padding: 3px;
+  background: #27322b;
+  border: 1px solid #4a5244;
+  font-size: 11px;
+  line-height: 1.15;
+}
+.espaco:hover {
+  border-color: var(--ouro);
+}
+.espaco[aria-pressed='true'] {
+  background: #4b4732;
+  border-color: #e5ba74;
+  box-shadow: inset 0 0 0 1px #e5ba74;
+}
+.espaco b {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  color: var(--ouro);
+}
+.espaco.naMao::after {
+  content: 'na mão';
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 9px;
+  color: #bdd28a;
+}
+.itemDetalhe {
+  min-height: 118px;
+  margin-top: 11px;
+}
+.itemDetalhe strong {
+  color: var(--ouro);
+}
+.itemDetalhe p {
+  margin: 3px 0 9px;
+}
+#itemAcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#itemAcoes button {
+  padding: 7px 11px;
+  background: #2c372f;
+  border: 1px solid var(--borda);
+  font-size: 12px;
+}
+#itemAcoes button:first-child {
+  border-color: #a88f5f;
+}
+#itemAcoes button:hover:not(:disabled) {
+  border-color: #e5ba74;
+}
+.montagem h3 {
+  margin: 0 0 7px;
+  font-size: 15px;
+}
+#receitas {
+  display: grid;
+  gap: 5px;
+}
+.receita {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  column-gap: 9px;
+  padding: 4px 8px;
+  background: #27322b;
+  border: 1px solid #a88f5f;
+  text-align: left;
+  font-size: 12px;
+}
+.receita:disabled {
+  border-color: #3d463b;
+  opacity: 0.72;
+}
+.receita:hover:not(:disabled) {
+  background: #4b4732;
+}
+.receita > .icone {
+  grid-row: span 2;
+}
+.partes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11px;
+  color: #bdd28a;
+}
+.partes span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.partes .icone {
+  width: 18px;
+  height: 18px;
+}
+.partes .falta {
+  color: #d99a80;
+}
+#mochilaAviso {
+  min-height: 1.5em;
+  margin: 8px 0 0;
+  color: var(--ouro);
+}
+
+/* ======================================================================
+   TELA INICIAL
    ====================================================================== */
 #menu {
-  width: min(760px, 94vw);
-  padding: 26px 30px 22px;
+  width: min(780px, 95vw);
+  padding: 20px 28px;
 }
 #menu::backdrop {
-  background: #0a130fb8;
-  backdrop-filter: blur(2px);
+  background: linear-gradient(90deg, #0a110e99, #0a110e55);
 }
 #menu.ocupado section {
   opacity: 0.45;
@@ -510,30 +745,26 @@ dialog p {
 .menuTopo {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-.menuTopo .mark {
-  width: 44px;
-  height: 38px;
+  gap: 13px;
+  margin-bottom: 14px;
 }
 .menuTopo strong {
-  display: block;
-  font:
-    900 44px/0.95 Impact,
-    'Arial Narrow',
-    sans-serif;
-  letter-spacing: 0.04em;
+  flex: 1;
+  font-size: 44px;
 }
-.menuTopo small,
+.menuTopo img {
+  width: 190px;
+  height: auto;
+  image-rendering: pixelated;
+}
 .rotulo,
 .campo {
-  color: #d7ba79;
+  color: var(--ouro);
 }
 #menu .rotulo,
 .campo {
-  margin: 14px 0 6px;
-  font-size: 12px;
+  margin: 12px 0 6px;
+  font-size: 13px;
 }
 .campo {
   display: flex;
@@ -541,39 +772,63 @@ dialog p {
   gap: 6px;
 }
 .campo input {
-  padding: 10px 12px;
+  padding: 9px 12px;
   background: #101512;
-  border: 1px solid #58604e;
-  color: #e7e6d7;
+  border: 1px solid var(--borda);
+  color: var(--fg);
   font:
     15px Consolas,
     monospace;
 }
 #personagens {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
 }
 .carta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 6px 2px 8px;
-  background: #202b25;
-  border: 1px solid #434c3f;
-  color: #c6c8b9;
+  padding: 2px 0 7px;
+  background: #27322b;
+  border: 1px solid #4a5244;
+  color: var(--apagado);
   font-size: 11px;
   min-width: 0;
 }
-.carta canvas {
+.retrato {
   width: 100%;
-  max-width: 96px;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
 }
-.carta.escolhido {
-  background: #34402f;
-  border-color: #d7ba79;
-  color: #f2e6c4;
+.carta.escolhido,
+#armas button[aria-pressed='true'] {
+  background: #4b4732;
+  border-color: #e5ba74;
+  color: var(--fg);
+}
+#armas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#armas button {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  column-gap: 11px;
+  padding: 5px 12px;
+  background: #27322b;
+  border: 1px solid #4a5244;
+  text-align: left;
+  font-size: 14px;
+}
+#armas .icone {
+  grid-row: span 2;
+}
+#armas span {
+  font-size: 11px;
+  color: var(--apagado);
 }
 .menuBotoes {
   display: grid;
@@ -590,53 +845,112 @@ dialog p {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 11px 15px;
-  background: #1f2923;
-  border: 1px solid #58604e;
-  color: #e7e6d7;
+  padding: 10px 15px;
+  background: #27322b;
+  border: 1px solid var(--borda);
   text-align: left;
 }
 .menuBotoes button.forte {
-  background: #2b382c;
-  border-color: #bcb48a;
+  padding: 5px 10px;
+  background: none;
+  border: 8px solid transparent;
+  border-image: url(interface/moldura.png) 21 fill / 8px stretch;
+  image-rendering: pixelated;
+}
+.menuBotoes button.forte strong {
+  font-size: 17px;
 }
 .menuBotoes button[hidden] {
   display: none;
 }
-.menuBotoes button:hover,
-.carta:hover {
+.menuBotoes button:hover:not(:disabled),
+.carta:hover,
+#armas button:hover {
   border-color: #e8bf68;
-}
-#menu button:focus-visible,
-#panel button:focus-visible,
-#menu input:focus-visible,
-.opcoes select:focus-visible {
-  outline: 2px solid #e8bf68;
-  outline-offset: 2px;
+  filter: brightness(1.18);
 }
 .menuBotoes span {
-  font-size: 11px;
-  color: #afb5a3;
+  font-size: 12px;
+  color: var(--apagado);
 }
 .menuBotoes.lado {
   grid-template-columns: 1fr 1fr;
 }
 #menuAviso {
   min-height: 1.4em;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   color: #bdd28a;
 }
 #menuAviso.ruim {
   color: #e0866c;
 }
-@media (max-width: 620px) {
+
+/* ======================================================================
+   TELAS MENORES E DE TOQUE
+   ====================================================================== */
+@media (max-width: 1180px) {
+  footer kbd:nth-of-type(n + 9) {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .touch {
+    display: block;
+  }
+  .toqueAtacar {
+    display: inline-flex;
+  }
+  .status {
+    bottom: 132px;
+  }
+  .action {
+    bottom: 34px;
+  }
+  .painelCarro {
+    bottom: 90px;
+  }
+}
+@media (max-width: 760px) {
+  header {
+    height: 48px;
+    padding: 0 8px;
+  }
+  .sub,
+  footer div,
+  header kbd,
+  header .botao span {
+    display: none;
+  }
+  .headerRight {
+    gap: 3px;
+  }
+  .identity strong {
+    font-size: 22px;
+  }
+  footer {
+    height: 22px;
+    justify-content: flex-end;
+  }
+  .radar {
+    width: 146px;
+  }
+  .action {
+    max-width: 58%;
+  }
+  .mochilaPartes {
+    grid-template-columns: 1fr;
+  }
+  .ficha {
+    display: none;
+  }
   #menu {
-    padding: 16px;
+    padding: 14px;
   }
   #personagens {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
   #pag-inicio .menuBotoes,
+  #armas,
   .opcoes:not([hidden]) {
     grid-template-columns: 1fr;
   }

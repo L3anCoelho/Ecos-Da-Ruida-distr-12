@@ -5,24 +5,29 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 
 ## Arquivos
 
-| Arquivo                          | O que é                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------ |
-| `index.html`, `estilo.css`       | página e visual do jogo                                                                    |
-| `jogo.js`                        | o jogo: mapa, construções, personagem, interiores, câmera, minimapa                        |
-| `menu.js`                        | tela inicial: apelido, personagem, offline ou online, gráficos                             |
-| `graficos.js`                    | níveis de qualidade gráfica e som (salvos no navegador)                                    |
-| `personagens.js`, `personagens/` | lista de personagens e as folhas de sprites                                                |
-| `mundo.js`                       | portas, cargas, ações da tela, hora do dia e o que é igual para todos                      |
-| `veiculos.js`                    | física dos carros, carroças, engate e guincho                                              |
-| `luz.js`                         | sol, sombras, postes, janelas, faróis e lanterna                                           |
-| `som.js`                         | sons gerados pelo navegador                                                                |
-| `sala.js`, `lib/`                | salas online direto entre navegadores (PeerJS)                                             |
-| `zumbis.js`                      | zumbis: tipos, inteligência artificial, animações e golpe do jogador                       |
-| `bairro.js`                      | o mapa da Vila Itaim (não alterar)                                                         |
-| `salinas-leste.js`               | fachada da Rua Salinas desenhada a partir dos panoramas (referência; a página não carrega) |
-| `online.js`, `online.css`        | modo online: outros sobreviventes, chat de texto e chat de voz                             |
-| `server/`                        | servidor do modo online (WebSocket) e acesso ao banco no Supabase                          |
-| `tools/`                         | testes automáticos                                                                         |
+| Arquivo                    | O que é                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `index.html`, `estilo.css` | página e visual do jogo                                                                                      |
+| `jogo.js`                  | o jogo: colisão, sobrevivente, câmera, controles, mapa e o que aparece em cada quadro                        |
+| `cena.js`                  | quem desenha (WebGL 2): câmera, sombra do sol, luzes da noite e modelos                                      |
+| `cidade.js`                | casas, ruas, rios, interiores e o que fica espalhado, a partir do `bairro.js`                                |
+| `arte.js`                  | modelos 3D: pessoas, infectados, 15 veículos, itens, cargas e portas                                         |
+| `mochila.js`               | mochila: itens, armas, montagem e doação                                                                     |
+| `menu.js`                  | tela inicial: apelido, personagem, offline ou online, gráficos                                               |
+| `graficos.js`              | níveis de qualidade gráfica e som (salvos no navegador)                                                      |
+| `personagens.js`           | lista de personagens jogáveis e a pose dos bonecos                                                           |
+| `sprites/`, `interface/`   | ícones, retratos, botões e logo; em `sprites/originais/` estão as folhas completas, que a página não carrega |
+| `mundo.js`                 | portas, cargas, ações da tela, hora do dia e o que é igual para todos                                        |
+| `veiculos.js`              | física dos carros, carroças, engate e guincho                                                                |
+| `luz.js`                   | hora do dia, sol, postes, janelas, faróis e lanterna                                                         |
+| `som.js`                   | sons gerados pelo navegador                                                                                  |
+| `sala.js`, `lib/`          | salas online direto entre navegadores (PeerJS)                                                               |
+| `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                                         |
+| `bairro.js`                | o mapa da Vila Itaim (não alterar)                                                                           |
+| `salinas-leste.js`         | fachada da Rua Salinas desenhada a partir dos panoramas (referência; a página não carrega)                   |
+| `online.js`, `online.css`  | modo online: outros sobreviventes, chat de texto e chat de voz                                               |
+| `server/`                  | servidor do modo online (WebSocket) e acesso ao banco no Supabase                                            |
+| `tools/`                   | testes automáticos e o `sprites.py`, que gera os ícones                                                      |
 
 ## Jogar
 
@@ -36,35 +41,57 @@ Na tela inicial, escolha apelido, personagem e o modo:
 - **Online > Ser host**: abre o seu mapa. Precisa deixar o jogo aberto.
 - **Online > Procurar**: lista quem está com sala aberta; clique para entrar no mapa.
 
-| Tecla           | Ação                                                     |
-| --------------- | -------------------------------------------------------- |
-| W A S D / setas | Andar; no carro, acelerar, frear e virar                 |
-| Shift           | Correr                                                   |
-| Espaço          | Golpear (também arromba porta trancada); freio de mão    |
-| E               | Entrar e sair de casas e carros                          |
-| C / X           | Fechar ou abrir a porta / trancar ou destrancar          |
-| L               | Luz da casa; farol do carro                              |
-| G               | Engatar ou soltar carroça; guinchar carro                |
-| Q / Z           | Pegar, largar e carregar volumes / comer ou beber        |
-| H               | Buzina                                                   |
-| F               | Lanterna                                                 |
-| R               | Girar a câmera                                           |
-| M               | Mapa do setor                                            |
-| Roda do mouse   | Zoom                                                     |
-| Esc             | Pausa e gráficos (baixe a Qualidade se estiver travando) |
+| Tecla            | Ação                                                                      |
+| ---------------- | ------------------------------------------------------------------------- |
+| W A S D / setas  | Andar; no carro, acelerar, frear e virar                                  |
+| Shift            | Correr                                                                    |
+| Espaço ou clique | Atacar (também arromba porta trancada); no carro, Espaço é o freio de mão |
+| 1 / 2 / 3        | Bastão / pistola / mãos livres                                            |
+| R                | Recarregar a pistola                                                      |
+| B                | Mochila                                                                   |
+| E                | Entrar e sair de casas e carros                                           |
+| C / X            | Fechar ou abrir a porta / trancar ou destrancar                           |
+| L                | Luz da casa; farol do carro                                               |
+| G                | Engatar ou soltar carroça; guinchar carro                                 |
+| Q / Z            | Pegar itens, pegar e largar volumes / comer ou beber o volume             |
+| H                | Buzina                                                                    |
+| F                | Lanterna                                                                  |
+| Arrastar o mouse | Girar e inclinar a câmera (também `,` e `.`)                              |
+| M                | Mapa do setor                                                             |
+| Roda do mouse    | Zoom                                                                      |
+| Esc              | Pausa e gráficos (baixe a Qualidade se estiver travando)                  |
 
 ### Casas, carros e cargas
 
-- A soleira âmbar mostra a porta da casa. Quem tranca por fora fica com a chave; por dentro qualquer um destranca.
+- A porta de madeira com soleira âmbar é a entrada da casa. Quem tranca por fora fica com a chave; por dentro qualquer um destranca.
 - Zumbis que estavam atrás de você batem na porta até arrombar. Com a luz da casa apagada eles desistem mais cedo.
-- Cabem dois por carro: motorista e carona. Uns 18% dos carros não pegam, mas dá para guinchar.
-- Para engatar, pare com a traseira perto da carroça ou do carro e aperte G. A carroça leva 8 volumes; o carro, 3.
+- Cabem dois por carro: motorista e carona. Um terço dos carros está batido e não pega: dá para guinchar ou usar um kit de reparo.
+- Para engatar, pare com a traseira perto da carroça ou do carro e aperte G. A carroça leva 8 volumes; o carro, 3; caminhonete e furgão, 6; caminhão, 10; ônibus, 12.
 - Um dia no jogo dura 20 minutos.
 
-### Personagem novo
+### Mochila, armas e montagem
 
-Ponha a folha de sprites em `personagens/` (8 linhas, uma por direção, com 6 quadros
-de 56 × 80 cada, fundo transparente) e some um item na `LISTA` do `personagens.js`.
+- São 12 espaços. Vestir outra mochila dá mais 6.
+- Os itens ficam pelas ruas e dentro das casas, e alguns infectados deixam cair.
+- **Doar**: com um amigo a menos de 6 m, abra a mochila, clique no item e em Doar.
+- O bastão é silencioso. A pistola acerta de longe, mas o tiro é ouvido a 32 m.
+
+| Montar          | Precisa de                 |
+| --------------- | -------------------------- |
+| Curativo        | 2 panos                    |
+| Kit médico      | 2 curativos, álcool e fita |
+| Munição ×6      | pólvora e sucata           |
+| Bastão          | 2 tábuas                   |
+| Taco com pregos | bastão, 2 sucatas e fita   |
+| Kit de reparo   | 3 sucatas, fita e pano     |
+| Mochila         | 4 panos e 2 fitas          |
+
+### Personagem, veículo ou item novo
+
+- Personagem: some uma linha em `actors` (`arte.js`) e na `LISTA` do `personagens.js`.
+- Veículo: some uma linha em `vehicles` (`arte.js`). O mapa e a física usam as medidas dele.
+- Item: some em `objects` (`arte.js`) e em `ITENS` (`mochila.js`); a receita vai em `RECEITAS`.
+- Depois rode `python tools/sprites.py` para refazer os ícones (precisa de Node.js e Pillow).
 
 ## Zumbis
 
@@ -79,13 +106,13 @@ de 56 × 80 cada, fundo transparente) e some um item na `LISTA` do `personagens.
 - Ouvem barulho: correr faz bastante, andar faz pouco, golpear faz muito. Quem ouve vai investigar o lugar (aparece um "?").
 - Ao ver você, gritam (aparece um "!") e perseguem; de perto, preparam o golpe e atacam.
 - Se perdem você de vista, vão até o último lugar onde te viram, procuram por alguns segundos e voltam para onde estavam.
-- Cada golpe (Espaço) tira 15 de vida e empurra o zumbi; ao morrer, o corpo cai e fica no chão.
+- Mãos livres tiram 12 de vida, bastão 22, taco com pregos 40 e pistola 50. Ao morrer, o corpo cai e fica no chão.
 
 ## Online: como funciona
 
 Nas salas (**Ser host** / **Procurar**) os navegadores conversam direto, sem servidor
 nosso e sem conta. O serviço público do PeerJS só apresenta um ao outro. O host calcula
-zumbis, portas e cargas; quem dirige calcula o próprio carro. Algumas redes bloqueiam
+zumbis, portas, cargas e itens do chão; quem dirige calcula o próprio carro. Algumas redes bloqueiam
 conexão direta: nesse caso, troque quem é o host. Se uma mudança impedir que versões
 diferentes joguem juntas, aumente `VERSAO` no `sala.js`.
 
@@ -140,7 +167,7 @@ O `bairro.js` (o mapa) fica de fora da formatação (`.prettierignore`).
 
 ```
 npm run test:browser    # jogo, zumbis, casas, carros e online com dois jogadores (banco em memória)
-                        # só uma parte: npm run test:browser -- base | mundo | sala
+                        # só uma parte: npm run test:browser -- base | mundo | mochila | sala
 npm run test:server     # servidor (banco em memória)
 npm run test:supabase   # teste ao vivo no Supabase (cria um jogador "teste_xxxxxx")
 ```

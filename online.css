@@ -2,12 +2,10 @@
 /* ======================================================================
    BOTÃO ONLINE — no cabeçalho, ao lado de "EM CAMPO"
    ====================================================================== */
-#onlineBtn {
-  letter-spacing: 0.14em;
-  font-size: 10px;
+#onlineBtn:not(.on) .ic {
+  filter: grayscale(1) brightness(0.6);
 }
 #onlineBtn.on {
-  border-color: #bdd28a;
   color: #bdd28a;
 }
 /* ======================================================================
@@ -78,7 +76,7 @@
 #onChat {
   position: absolute;
   left: 3%;
-  bottom: calc(4% + 92px);
+  bottom: 158px;
   width: min(420px, 40%);
   font-size: 12px;
   z-index: 3;
@@ -144,14 +142,14 @@
    ====================================================================== */
 #onPanel {
   position: absolute;
-  right: 3%;
-  top: calc(4.5% + 168px);
-  width: 190px;
+  right: clamp(12px, 2.4vw, 36px);
+  top: 184px;
+  width: 184px;
   z-index: 3;
-  background: #16211dea;
-  border-left: 3px solid #b4bc83;
+  background: var(--painel);
+  border: 1px solid var(--borda);
   padding: 10px 12px;
-  font-size: 11px;
+  font-size: 12px;
 }
 #onPanel small {
   display: flex;
@@ -204,7 +202,16 @@
   border-top: 1px solid #444d40;
   padding-top: 7px;
 }
-.onVoice button,
+.onVoice button {
+  justify-content: center;
+  padding: 1px 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* com esta coluna aberta, o painel do carro vai para o lado */
+main:has(#onPanel:not([hidden])) .painelCarro {
+  right: calc(clamp(12px, 2.4vw, 36px) + 196px);
+}
 .onVoice select {
   background: #252c26;
   border: 1px solid #58604e;
@@ -215,7 +222,6 @@
     monospace;
 }
 .onVoice button.on {
-  border-color: #bdd28a;
   color: #bdd28a;
 }
 .onCheck,

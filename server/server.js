@@ -21,7 +21,7 @@ const RUN_SPEED = 5.6; // m/s (Shift no jogo.js)
 const CAR_SPEED = 38; // m/s, limite para quem está num carro (veiculos.js)
 const PLAYER_COLORS = 8;
 const NET = {
-  protocol: 2,
+  protocol: 3,
   tickRate: 15,
   sendRate: 15,
   maxChat: 200,
@@ -65,7 +65,12 @@ const PUBLIC = [
   'online.css',
   'graficos.js',
   'personagens.js',
-  'personagens',
+  'arte.js',
+  'cidade.js',
+  'cena.js',
+  'mochila.js',
+  'interface',
+  'sprites',
   'som.js',
   'veiculos.js',
   'mundo.js',
@@ -314,12 +319,10 @@ class Hub {
     }
     c.inside = !!msg.inside;
     c.anim = ['idle', 'walk', 'run'].includes(msg.anim) ? msg.anim : 'idle';
-    const medida = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(40, v)) : 0);
     c.extra = {
       pers: String(msg.pers || '').slice(0, 20),
       casa: Number.isInteger(msg.casa) ? msg.casa : null,
-      ix: medida(msg.ix),
-      iy: medida(msg.iy),
+      arma: String(msg.arma || '').slice(0, 12),
       carro,
       luz: !!msg.luz,
       golpe: !!msg.golpe,

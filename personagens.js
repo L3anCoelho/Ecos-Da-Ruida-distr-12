@@ -1,118 +1,71 @@
-// Personagens que o jogador pode escolher.
-// Com "folha": usa uma imagem com 8 linhas (direções) de 6 quadros de caminhada.
-// Sem "folha": é desenhado pelo person() do jogo.js com as cores de "cores".
-// Para incluir alguém novo, ponha a imagem na pasta personagens/ e some um item aqui.
+// Personagens que o jogador pode escolher e a pose de cada boneco.
+// "modelo" é a posição na lista "actors" do arte.js; "linha" é a linha dele na folha
+// sprites/pessoas.png (retratos), gerada pelo tools/sprites.py na mesma ordem.
 const Personagens = (() => {
   'use strict';
-  // linha da folha para cada direção na tela; as que faltam são espelhadas
-  const LINHAS = {
-    S: [0, false, 1],
-    SO: [1, false, 3],
-    O: [2, false, 5],
-    NO: [5, false, 0],
-    N: [4, false, 5],
-    NE: [5, true, 0],
-    L: [6, false, 2],
-    SE: [1, true, 3],
-  };
-  const DIRECOES = ['L', 'SE', 'S', 'SO', 'O', 'NO', 'N', 'NE'];
   const LISTA = [
-    { id: 'xavier', nome: 'Xavier', folha: 'personagens/xavier.png', w: 56, h: 80, altura: 1.95 },
-    { id: 'sobrevivente', nome: 'Sobrevivente', cores: {} },
-    {
-      id: 'motoboy',
-      nome: 'Motoboy',
-      cores: {
-        top: '#a83a30',
-        dark: '#74261f',
-        stripe: '#e0d6b4',
-        hair: '#d8d4c4',
-        leg: '#2b3a52',
-        legD: '#1e2a3d',
-        arm: '#a83a30',
-        pack: '#c8452f',
-      },
-    },
-    {
-      id: 'enfermeira',
-      nome: 'Enfermeira',
-      cores: {
-        top: '#dfe6e0',
-        dark: '#b3c0b8',
-        stripe: '#b8463c',
-        skin: '#8f5f41',
-        skinD: '#70482f',
-        hair: '#241a18',
-        leg: '#7fa3a0',
-        legD: '#5f807d',
-        arm: '#dfe6e0',
-        pack: '#b8463c',
-      },
-    },
-    {
-      id: 'pedreiro',
-      nome: 'Pedreiro',
-      cores: {
-        top: '#d98a2e',
-        dark: '#a86520',
-        stripe: '#e8dfa0',
-        skin: '#a8734e',
-        skinD: '#87593a',
-        hair: '#e0c23c',
-        leg: '#5a5648',
-        legD: '#434034',
-        arm: '#d98a2e',
-        pack: '#4a4438',
-      },
-    },
-    {
-      id: 'estudante',
-      nome: 'Estudante',
-      cores: {
-        top: '#3f6a94',
-        dark: '#2c4d6e',
-        stripe: '#e7e6d7',
-        skin: '#d9a077',
-        skinD: '#b57f58',
-        hair: '#6b3f22',
-        leg: '#3a3d45',
-        legD: '#2a2c33',
-        arm: '#3f6a94',
-        pack: '#6e5470',
-      },
-    },
-  ];
-  for (const p of LISTA)
-    if (p.folha) {
-      p.img = new Image();
-      p.img.src = p.folha;
-    }
-  const pegar = (id) => LISTA.find((p) => p.id === id) || LISTA[1];
+    { id: 'xavier', nome: 'Xavier', modelo: 0 },
+    { id: 'leandro', nome: 'Leandro', modelo: 1 },
+    { id: 'motoboy', nome: 'Motoboy', modelo: 11 },
+    { id: 'enfermeira', nome: 'Enfermeira', modelo: 3 },
+    { id: 'pedreiro', nome: 'Pedreiro', modelo: 10 },
+    { id: 'estudante', nome: 'Estudante', modelo: 9 },
+    { id: 'sobrevivente', nome: 'Mecânico', modelo: 2 },
+    { id: 'corredora', nome: 'Corredora', modelo: 5 },
+  ].map((p, linha) => ({ ...p, linha, altura: art.actors[p.modelo][1] }));
+  const pegar = (id) => LISTA.find((p) => p.id === id) || LISTA[0];
 
-  /** Desenha quem tem folha de sprites. Devolve false se a imagem ainda não chegou. */
-  function desenhar(c, p, x, y, fx, fy, fase, andando, golpe) {
-    if (!p.folha || !p.img.complete || !p.img.naturalWidth) return false;
-    const setor = ((Math.round(Math.atan2(fy, fx) / (Math.PI / 4)) % 8) + 8) % 8;
-    const [linha, espelho, parado] = LINHAS[DIRECOES[setor]];
-    const quadro = andando ? Math.floor((fase / (Math.PI * 2)) * 6) % 6 : parado;
-    const alt = (p.altura * p.h) / 74,
-      larg = (alt * p.w) / p.h;
-    c.save();
-    c.translate(x + (golpe ? fx * 0.16 : 0), y + (golpe ? fy * 0.08 : 0));
-    if (espelho) c.scale(-1, 1);
-    c.imageSmoothingEnabled = c.getTransform().a * alt < p.h; // reduzido: suaviza; ampliado: pixel puro
-    c.drawImage(p.img, quadro * p.w, linha * p.h, p.w, p.h, -larg / 2, -alt * (77 / 80), larg, alt);
-    c.restore();
-    if (golpe) {
-      // rastro do golpe na frente do corpo
-      c.strokeStyle = '#f3e6c4cc';
-      c.lineWidth = 0.09;
-      c.beginPath();
-      const a = Math.atan2(fy * 0.6, fx);
-      c.ellipse(x, y - 1.05, 0.85, 0.6, 0, a - 0.75, a + 0.75);
-      c.stroke();
-    }
-    return true;
+  /** Mostra o retrato num elemento da página. "angulo" vai de 0 a 23 (0 = de frente). */
+  function retrato(el, id, angulo = 2) {
+    const p = pegar(id);
+    el.style.backgroundImage = 'url(sprites/pessoas.png)';
+    el.style.backgroundSize = `2400% ${LISTA.length * 100}%`;
+    el.style.backgroundPosition = `${(angulo / 23) * 100}% ${(p.linha / (LISTA.length - 1)) * 100}%`;
   }
-  return { LISTA, pegar, desenhar };
+
+  /**
+   * Boneco pronto para a cena. o: { x, y, z, fx, fy, pers, moving, run, ph, arma, golpe
+   * (0 a 1, ou null), mira, luz, mao (carga nos braços), ferido }.
+   */
+  function objetos(o) {
+    const p = pegar(o.pers),
+      altura = p.altura,
+      item = o.mao ? '' : art.objects[o.arma] ? o.arma : '';
+    const s = o.moving ? Math.sin(o.ph) : 0,
+      passada = o.run ? 0.85 : 0.52;
+    let dir = -s * passada * 0.8, // braço direito acompanha a perna esquerda
+      esq = s * passada * 0.8;
+    if (!o.moving) dir = esq = Math.sin(time * 2.1 + (o.id || 0)) * 0.035;
+    if (o.mao) dir = esq = 1.25 + s * 0.05;
+    else if (item === 'pistola') {
+      dir = o.mira ? 1.55 : 0.5 + dir * 0.4;
+      if (o.mira) esq = 1.35;
+      if (o.golpe !== null) dir += (1 - o.golpe) * 0.35;
+    } else {
+      if (o.luz && (item === 'lanterna' || !item)) dir = 1.2;
+      if (o.golpe !== null) dir = 2.7 - o.golpe * 2.3;
+    }
+    const base = {
+      x: o.x,
+      y: o.y,
+      z: (o.z || 0) + (o.moving ? Math.abs(s) * (o.run ? 0.06 : 0.03) : 0),
+      a: Math.atan2(-o.fx, o.fy),
+      ossos: [s * passada, -s * passada, dir, esq],
+      corpo: [altura * 0.46, altura * 0.7, o.run && o.moving ? 0.2 : o.golpe !== null ? 0.12 : 0, 0],
+      tinta: o.ferido ? [0.75, 0.15, 0.1, 0.35] : null,
+    };
+    const l = [{ ...base, m: Cena.modelo(`gente-${p.modelo}-${item}`, () => art.actor(p.modelo, { item })) }];
+    if (o.mao)
+      l.push({
+        m: Cena.modelo('carga-' + o.mao, () => art.carga(o.mao)),
+        x: o.x + o.fx * 0.42,
+        y: o.y + o.fy * 0.42,
+        z: (o.z || 0) + altura * 0.5,
+        a: base.a,
+        escala: 0.72,
+      });
+    return l;
+  }
+  return { LISTA, pegar, retrato, objetos };
 })();
+let meuPersonagem = 'xavier';

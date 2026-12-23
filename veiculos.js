@@ -4,18 +4,34 @@
 // carro; os outros jogadores só recebem o resultado (veja sala.js e mundo.js).
 const Veiculos = (() => {
   'use strict';
-  const MEDIDA = {
-    car: { a: 2.32, l: 0.95, massa: 1050, eixo: 2.9, carga: 3 },
-    carroca: { a: 1.35, l: 0.85, massa: 220, eixo: 2.45, carga: 8 },
-  };
-  const FRENTE = 1.2, // distância do centro até cada eixo
-    TRAS = 1.3;
+  const CARROCA = { a: 1.35, l: 0.85, massa: 220, carga: 8, ponta: 1.1, tras: 0, frente: 0, forca: 0 };
+  // Medidas de cada modelo do arte.js: metade do comprimento e da largura, massa, volumes
+  // que carrega, distância até os eixos e força do motor.
+  const CARGA_DE = { pickup: 6, van: 6, cargo: 10, school: 6, micro: 8, bus: 12, coupe: 2 };
+  const MODELOS = art.vehicles.map(([nome, comp, larg, alt, , tipo]) => {
+    const massa = Math.round(comp * larg * alt * 98);
+    return {
+      nome,
+      a: comp / 2,
+      l: larg / 2 + 0.04,
+      alt,
+      massa,
+      carga: CARGA_DE[tipo] || 3,
+      ponta: 0.7,
+      frente: comp * 0.27,
+      tras: comp * 0.27,
+      forca: tipo === 'coupe' ? 6.2 : tipo === 'bus' || tipo === 'micro' ? 3.1 : tipo === 'cargo' ? 4 : 5.2,
+    };
+  });
   const lista = [];
   const soltos = new Set(); // empurrados: continuam rolando até parar
   let sacudida = 0;
 
-  function novo(o, r) {
+  /** o: objeto do mapa. modelo: posição na lista do arte.js (carroça não tem). */
+  function novo(o, modelo = -1, quebrado = false) {
     Object.assign(o, {
+      m: modelo < 0 ? CARROCA : MODELOS[modelo],
+      modelo,
       i: lista.length,
       v: 0, // velocidade para a frente
       lat: 0, // velocidade de lado (derrapagem)
@@ -28,7 +44,7 @@ const Veiculos = (() => {
       freando: false,
       carga: [],
       vida: 100,
-      quebrado: o.type === 'car' && r() < 0.18,
+      quebrado,
       mexido: false,
       alvo: null,
     });
@@ -36,26 +52,28 @@ const Veiculos = (() => {
     return o;
   }
 
+  // resistência a girar: cresce com o comprimento
+  const inercia = (c) => Math.max(1.1, c.m.a * c.m.a * 0.36);
   const normal = (c) => [-c.dy, c.dx];
   const noMundo = (c, u, v) => [c.x + c.dx * u - c.dy * v, c.y + c.dy * u + c.dx * v];
   const noCarro = (c, x, y) => [(x - c.x) * c.dx + (y - c.y) * c.dy, (y - c.y) * c.dx - (x - c.x) * c.dy];
   /** Distância de um ponto até a lataria (0 = encostado ou dentro). */
   function distancia(c, x, y) {
     const [u, v] = noCarro(c, x, y),
-      m = MEDIDA[c.type];
+      { m } = c;
     return Math.hypot(Math.max(0, Math.abs(u) - m.a), Math.max(0, Math.abs(v) - m.l));
   }
-  const cabe = (c) => MEDIDA[c.type].carga;
+  const cabe = (c) => c.m.carga;
 
   function massaTotal(c) {
-    let m = MEDIDA[c.type].massa + c.carga.length * 45;
+    let m = c.m.massa + c.carga.length * 45;
     if (c.reboque !== null) m += massaTotal(lista[c.reboque]);
     return m;
   }
 
   // ------------------------------------------------------------ batidas
   function pontos(c) {
-    const { a, l } = MEDIDA[c.type];
+    const { a, l } = c.m;
     return [
       [a, l],
       [a, -l],
@@ -75,8 +93,8 @@ const Veiculos = (() => {
   function impulso(c, px, py, nx, ny, prof, outro) {
     c.x += nx * prof;
     c.y += ny * prof;
-    const m = MEDIDA[c.type].massa,
-      I = m * 1.9,
+    const m = c.m.massa,
+      I = m * inercia(c),
       rx = px - c.x,
       ry = py - c.y,
       [ex, ey] = normal(c);
@@ -122,8 +140,8 @@ const Veiculos = (() => {
 
   function colidir(c, trem) {
     let pancada = 0;
-    const { a, l } = MEDIDA[c.type];
-    for (const o of nearby([c.x - 4, c.y - 4, c.x + 4, c.y + 4])) {
+    const { a, l } = c.m;
+    for (const o of nearby([c.x - a - 1, c.y - a - 1, c.x + a + 1, c.y + a + 1])) {
       if (o === c || trem.includes(o)) continue;
       if (o.type === 'house') {
         for (const [u, v] of pontos(c)) {
@@ -146,8 +164,7 @@ const Veiculos = (() => {
         const n = fu < fv ? [c.dx * s, c.dy * s] : [ex * s, ey * s];
         pancada = Math.max(pancada, impulso(c, o.x, o.y, n[0], n[1], Math.min(fu, fv)));
       } else if (o.type === 'car' || o.type === 'carroca') {
-        if (Math.hypot(o.x - c.x, o.y - c.y) > a + MEDIDA[o.type].a + 0.5) continue;
-        const m = MEDIDA[o.type];
+        if (Math.hypot(o.x - c.x, o.y - c.y) > a + o.m.a + 0.5) continue;
         const toca = (dono, alvo, lim, sentido) => {
           for (const [u, v] of pontos(dono)) {
             const [x, y] = noMundo(dono, u, v),
@@ -162,7 +179,7 @@ const Veiculos = (() => {
             return;
           }
         };
-        toca(c, o, m, 1);
+        toca(c, o, o.m, 1);
         toca(o, c, { a, l }, -1);
       }
     }
@@ -183,7 +200,7 @@ const Veiculos = (() => {
     roads.some((r) => overlaps(r.b, [x - 6, y - 6, x + 6, y + 6]) && nearest(r.p, x, y).d < r.w / 2 + 1);
 
   function passo(c, ctl, dt) {
-    const m0 = MEDIDA[c.type].massa,
+    const { massa: m0, forca, frente: FRENTE, tras: TRAS } = c.m,
       total = massaTotal(c),
       motorOk = !c.quebrado && c.vida > 0 && c.type === 'car';
     c.pisoT = (c.pisoT || 0) - dt;
@@ -199,17 +216,17 @@ const Veiculos = (() => {
     c.freando = false;
     if (ctl.acelera > 0) {
       if (c.v < -0.4) {
-        F += 8500;
+        F += m0 * 8.1;
         c.freando = true;
-      } else if (motorOk) F += Math.min(5600, 30000 / Math.max(3, c.v)) * ctl.acelera;
+      } else if (motorOk) F += m0 * Math.min(forca, (forca * 5.6) / Math.max(3, c.v)) * ctl.acelera;
     } else if (ctl.acelera < 0) {
       if (c.v > 0.5) {
-        F -= 8500;
+        F -= m0 * 8.1;
         c.freando = true;
-      } else if (motorOk && c.v > -5.5) F -= 3300;
+      } else if (motorOk && c.v > -5.5) F -= m0 * forca * 0.6;
     }
     if (ctl.freioMao) c.freando = true;
-    const resist = (total * (c.pista === false ? 0.55 : 0.16) + 1.05 * c.v * c.v) * Math.sign(c.v);
+    const resist = (total * (c.pista === false ? 0.55 : 0.16) + 0.001 * m0 * c.v * c.v) * Math.sign(c.v);
     const parado = ctl.solto || (!ctl.acelera && Math.abs(c.v) < 0.6) ? total * 2.6 * Math.sign(c.v) : 0;
     const mao = ctl.freioMao ? total * mu * 4.2 * Math.sign(c.v) : 0;
     const freia = resist + parado + mao,
@@ -223,12 +240,12 @@ const Veiculos = (() => {
 
     // pneus: devagar o carro segue as rodas; rápido, a aderência tem limite e ele derrapa
     const v = Math.max(0.1, Math.abs(c.v)),
-      I = m0 * 1.9,
+      I = m0 * inercia(c),
       sentido = Math.sign(c.v) || 1;
     const kin = (c.v / (FRENTE + TRAS)) * Math.tan(c.volante),
       k = Math.max(0, Math.min(1, (v - 3) / 4));
     const g = mu * m0 * 9.8 * 0.5,
-      rig = 46000;
+      rig = m0 * 44;
     const af = Math.atan2(c.lat + FRENTE * c.giro, v) - c.volante * sentido,
       ar = Math.atan2(c.lat - TRAS * c.giro, v);
     const Ff = -Math.max(-g, Math.min(g, rig * af)),
@@ -260,15 +277,15 @@ const Veiculos = (() => {
     c.dy = y / n;
   }
 
-  const engateDe = (c) => noMundo(c, -MEDIDA[c.type].a - 0.25, 0);
-  const pontaDe = (c) => noMundo(c, MEDIDA[c.type].a + (c.type === 'carroca' ? 1.1 : 0.7), 0);
+  const engateDe = (c) => noMundo(c, -c.m.a - 0.25, 0);
+  const pontaDe = (c) => noMundo(c, c.m.a + c.m.ponta, 0);
 
   /** O reboque segue o engate: as rodas dele só rolam para a frente. */
   function puxar(c, dt) {
     if (c.reboque === null) return null;
     const t = lista[c.reboque],
       [hx, hy] = engateDe(c),
-      L = MEDIDA[t.type].a + (t.type === 'carroca' ? 1.1 : 0.7);
+      L = t.m.a + t.m.ponta;
     let dx = hx - t.x,
       dy = hy - t.y,
       d = Math.hypot(dx, dy) || 1;
@@ -345,10 +362,10 @@ const Veiculos = (() => {
   function atropelar(c) {
     const vel = Math.hypot(c.v, c.lat);
     if (vel < 2.2) return;
-    const m = MEDIDA[c.type];
+    const { m } = c;
     for (const z of infected) {
       if (z.estado === 'morto' || z.casa != null) continue;
-      if (Math.abs(z.x - c.x) > 4 || Math.abs(z.y - c.y) > 4) continue;
+      if (Math.abs(z.x - c.x) > m.a + 2 || Math.abs(z.y - c.y) > m.a + 2) continue;
       const [u, v] = noCarro(c, z.x, z.y);
       if (Math.abs(u) > m.a + 0.3 || Math.abs(v) > m.l + 0.25) continue;
       if (time - (z.atropT ?? -9) < 0.45) continue;
@@ -473,173 +490,62 @@ const Veiculos = (() => {
   }
 
   // ------------------------------------------------------------ desenho
-  function reboqueLinha(c, o) {
-    if (o.reboque === null || o.reboque === undefined) return;
-    const t = viewObject(lista[o.reboque]),
-      [a, b] = noMundo(o, -MEDIDA[o.type].a, 0),
-      [d, e] = noMundo(t, MEDIDA[t.type].a - 0.1, 0);
-    line(
-      c,
-      [
-        [a, b * Y - 0.42],
-        [d, e * Y - 0.42],
-      ],
-      t.type === 'carroca' ? '#5d4630' : '#2b2f2d',
-      0.13,
-    );
-  }
-
   const CARGA = {
-    mantimento: { nome: 'mantimentos', top: '#c79a5c', lado: '#9a7340', h: 0.5 },
-    agua: { nome: 'galão de água', top: '#8fc0d2', lado: '#5f93aa', h: 0.6 },
-    gas: { nome: 'botijão de gás', top: '#4f7fae', lado: '#365d85', h: 0.62 },
-    madeira: { nome: 'madeira', top: '#a5784a', lado: '#7a5633', h: 0.34 },
+    mantimento: { nome: 'mantimentos', h: 0.5 },
+    agua: { nome: 'galão de água', h: 0.61 },
+    gas: { nome: 'botijão de gás', h: 0.62 },
+    madeira: { nome: 'madeira', h: 0.3 },
   };
-  function cubo(c, quad, u, v, a, b, z0, z1, top, lado) {
-    const f = [
-      [u - a, v - b],
-      [u + a, v - b],
-      [u + a, v + b],
-      [u - a, v + b],
-    ];
-    const base = f.map((p, i) => [p, f[(i + 1) % 4]]);
-    quad.ordenar(base).forEach(([p, q], i) =>
-      quad(
-        [
-          [...p, z0],
-          [...q, z0],
-          [...q, z1],
-          [...p, z1],
-        ],
-        tint(lado, i % 2 ? -12 : 6),
-      ),
-    );
-    quad(
-      f.map((p) => [...p, z1]),
-      top,
-    );
+  /** Onde fica cada volume: [de lado, para a frente, altura]. */
+  function vaga(c, n) {
+    if (c.type === 'carroca')
+      return [n % 2 ? 0.4 : -0.4, 0.9 - (Math.floor(n / 2) % 3) * 0.8, n < 6 ? 0.62 : 1.12];
+    const { a, alt } = c.m;
+    if (art.vehicles[c.modelo][5] === 'pickup')
+      return [
+        n % 2 ? 0.36 : -0.36,
+        -a * 0.35 - (Math.floor(n / 2) % 2) * 0.72,
+        alt * 0.54 + (n < 4 ? 0.05 : 0.55),
+      ];
+    return [n % 2 ? 0.34 : -0.34, a * 0.15 - (Math.floor(n / 2) % 5) * 0.7, alt + 0.02];
   }
-  function pincel(c, o) {
-    const p = (u, v, h) => [o.x + o.dx * u - o.dy * v, (o.y + o.dy * u + o.dx * v) * Y - h];
-    const quad = (pts, col) =>
-      polygon(
-        c,
-        pts.map((a) => p(...a)),
-        col,
-      );
-    quad.p = p;
-    quad.ordenar = (l) =>
-      l.sort((a, b) => p(...a[0], 0)[1] + p(...a[1], 0)[1] - p(...b[0], 0)[1] - p(...b[1], 0)[1]);
-    return quad;
-  }
-  /** Volumes empilhados na caçamba da carroça ou no teto do carro. */
-  function desenharCarga(c, o, piso) {
-    if (!o.carga.length) return;
-    const quad = pincel(c, o);
-    const vagas =
-      o.type === 'carroca'
-        ? [
-            [-0.85, -0.4],
-            [-0.85, 0.4],
-            [-0.05, -0.4],
-            [-0.05, 0.4],
-            [0.75, -0.4],
-            [0.75, 0.4],
-            [-0.45, 0],
-            [0.4, 0],
-          ]
-        : [
-            [-0.75, 0],
-            [-0.1, 0],
-            [0.4, 0],
-          ];
-    o.carga
-      .map((t, n) => ({ t, v: vagas[n % vagas.length], z: piso + (n >= 6 ? 0.52 : 0) }))
-      .sort((a, b) => a.z - b.z || quad.p(...a.v, 0)[1] - quad.p(...b.v, 0)[1])
-      .forEach(({ t, v, z }) => {
-        const k = CARGA[t] || CARGA.mantimento;
-        cubo(c, quad, v[0], v[1], 0.3, 0.3, z, z + k.h, k.top, k.lado);
-      });
-  }
-  function desenharCarroca(c, o) {
-    const quad = pincel(c, o),
-      p = quad.p;
-    // varal
-    for (const v of [-0.45, 0.45]) line(c, [p(1.3, v, 0.6), p(2.4, v * 0.25, 0.45)], '#6e5236', 0.1);
-    const roda = (v) => {
-      const q = p(-0.15, v, 0.42);
-      c.fillStyle = '#2a2622';
-      c.beginPath();
-      c.ellipse(...q, 0.42, 0.42, 0, 0, 7);
-      c.fill();
-      c.strokeStyle = '#8a6a45';
-      c.lineWidth = 0.07;
-      c.stroke();
-      for (let k = 0; k < 4; k++) {
-        const a = (o.roda || 0) / 0.42 + (k * Math.PI) / 4;
-        line(
-          c,
-          [
-            [q[0] - Math.cos(a) * 0.36, q[1] - Math.sin(a) * 0.36],
-            [q[0] + Math.cos(a) * 0.36, q[1] + Math.sin(a) * 0.36],
-          ],
-          '#8a6a45',
-          0.05,
-        );
-      }
-    };
-    const perto = o.dx >= 0 ? 1 : -1;
-    roda(-perto * 0.86);
-    quad(
-      [
-        [-1.3, -0.78, 0.62],
-        [1.3, -0.78, 0.62],
-        [1.3, 0.78, 0.62],
-        [-1.3, 0.78, 0.62],
-      ],
-      '#8a6640',
-    );
-    const lados = quad.ordenar([
-      [
-        [-1.3, -0.78],
-        [1.3, -0.78],
-      ],
-      [
-        [1.3, -0.78],
-        [1.3, 0.78],
-      ],
-      [
-        [1.3, 0.78],
-        [-1.3, 0.78],
-      ],
-      [
-        [-1.3, 0.78],
-        [-1.3, -0.78],
-      ],
-    ]);
-    const tabua = ([a, b], cor) => {
-      quad(
-        [
-          [...a, 0.55],
-          [...b, 0.55],
-          [...b, 1.02],
-          [...a, 1.02],
-        ],
-        cor,
-      );
-      line(c, [p(...a, 0.78), p(...b, 0.78)], '#5d4229', 0.05);
-      line(c, [p(...a, 1.02), p(...b, 1.02)], '#c39a63', 0.07);
-    };
-    tabua(lados[0], '#7d5b38');
-    tabua(lados[1], '#7d5b38');
-    desenharCarga(c, o, 0.64);
-    tabua(lados[2], '#a07847');
-    tabua(lados[3], '#946d40');
-    roda(perto * 0.86);
+  /** Peças do veículo para a cena: lataria, volumes e corda do reboque. */
+  function objetos(c) {
+    const ang = Math.atan2(-c.dx, c.dy),
+      m =
+        c.type === 'carroca'
+          ? Cena.modelo('carroca', art.carroca)
+          : Cena.modelo(`carro-${c.modelo}-${+c.quebrado}`, () => art.vehicle(c.modelo, c.quebrado));
+    const l = [{ m, x: c.x, y: c.y, z: 0.03, a: ang }];
+    c.carga.forEach((t, n) => {
+      const [lado, frente, z] = vaga(c, n),
+        [x, y] = noMundo(c, frente, -lado);
+      l.push({ m: Cena.modelo('carga-' + t, () => art.carga(t)), x, y, z, a: ang });
+    });
+    if (c.reboque !== null) {
+      const t = lista[c.reboque],
+        [x, y] = noMundo(c, -c.m.a, 0),
+        [u, v] = noMundo(t, t.m.a + (t.type === 'carroca' ? 0.95 : 0), 0),
+        d = Math.hypot(u - x, v - y);
+      if (d > 0.05 && d < 4)
+        l.push({
+          m: Cena.modelo('corda', () => {
+            const q = [];
+            art.box(q, 0, 0.25, 0, 0.08, 0.5, 0.06, '#2b2f2d');
+            return q;
+          }),
+          x,
+          y,
+          z: 0.45,
+          a: Math.atan2(-(u - x), v - y),
+          escala: Math.max(0.6, d * 2),
+        });
+    }
+    return l;
   }
 
   return {
-    MEDIDA,
+    MODELOS,
     CARGA,
     lista,
     soltos,
@@ -653,11 +559,7 @@ const Veiculos = (() => {
     simular,
     paraEnviar,
     receberMov,
-    reboqueLinha,
-    desenharCarroca,
-    desenharCarga,
-    cubo,
-    pincel,
+    objetos,
     massaTotal,
     get sacudida() {
       return sacudida;

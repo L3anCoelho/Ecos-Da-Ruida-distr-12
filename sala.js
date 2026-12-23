@@ -7,7 +7,7 @@ const Sala = (() => {
   'use strict';
   const VAGAS = 8,
     MAX = 8, // jogadores por sala
-    VERSAO = 1; // aumente quando uma mudança impedir versões diferentes de jogarem juntas
+    VERSAO = 2; // aumente quando uma mudança impedir versões diferentes de jogarem juntas
   const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
   const PREFIXO = `varzea-itaim-v${VERSAO}-${local ? 'teste-' : ''}`;
   // ?peer=host:porta usa outro servidor de encontro (testes automáticos)
@@ -127,8 +127,7 @@ const Sala = (() => {
             inside: !!m.inside,
             pers: limpar(m.pers, 20),
             casa: Number.isInteger(m.casa) ? m.casa : null,
-            ix: num(m.ix, 0, 40) ?? 0,
-            iy: num(m.iy, 0, 40) ?? 0,
+            arma: limpar(m.arma ?? '', 12),
             carro: Number.isInteger(m.carro) ? m.carro : null,
             luz: !!m.luz,
             golpe: !!m.golpe,

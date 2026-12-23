@@ -1,4 +1,4 @@
-// Tela inicial: apelido, personagem, offline ou online (ser host / procurar) e gráficos.
+// Tela inicial: apelido, personagem, arma, offline ou online (ser host / procurar) e gráficos.
 // O endereço com ?direto=1 pula esta tela (usado pelos testes).
 const Menu = (() => {
   'use strict';
@@ -16,7 +16,7 @@ const Menu = (() => {
     try {
       localStorage.setItem(
         'varzea.jogador',
-        JSON.stringify({ nome: $('apelido').value.trim(), pers: meuPersonagem }),
+        JSON.stringify({ nome: $('apelido').value.trim(), pers: meuPersonagem, arma }),
       );
     } catch {
       /* segue sem salvar */
@@ -27,11 +27,11 @@ const Menu = (() => {
   // ------------------------------------------------------------ personagens
   const cartas = Personagens.LISTA.map((p) => {
     const b = document.createElement('button'),
-      c = document.createElement('canvas');
-    c.width = 108;
-    c.height = 132;
+      c = document.createElement('i');
     b.type = 'button';
     b.className = 'carta';
+    c.className = 'retrato';
+    Personagens.retrato(c, p.id);
     b.append(c, Object.assign(document.createElement('span'), { textContent: p.nome }));
     b.onclick = () => {
       meuPersonagem = p.id;
@@ -48,29 +48,36 @@ const Menu = (() => {
     }
   };
   marcar();
-  function retratos(t) {
+  // o escolhido gira devagar
+  setInterval(() => {
     if (!tela.open) return;
-    for (const { p, c } of cartas) {
-      const k = c.getContext('2d'),
-        anda = p.id === meuPersonagem;
-      k.setTransform(1, 0, 0, 1, 0, 0);
-      k.clearRect(0, 0, c.width, c.height);
-      k.imageSmoothingEnabled = false;
-      k.setTransform(56, 0, 0, 56, c.width / 2, c.height - 10);
-      k.fillStyle = '#0006';
-      k.beginPath();
-      k.ellipse(0, 0, 0.42, 0.13, 0, 0, 7);
-      k.fill();
-      const vira = anda ? Math.floor(t / 1300) % 4 : 0,
-        [fx, fy] = [
-          [0, 1],
-          [1, 0],
-          [0, -1],
-          [-1, 0],
-        ][vira];
-      person(k, { type: 'other', id: 0, x: 0, y: 0, fx, fy, pers: p.id, moving: anda, ph: t / 90 });
+    for (const { p, c } of cartas)
+      Personagens.retrato(c, p.id, p.id === meuPersonagem ? Math.floor(performance.now() / 130) % 24 : 2);
+  }, 130);
+
+  // ------------------------------------------------------------ arma do começo
+  let arma = salvo.arma === 'pistola' ? 'pistola' : 'bastao';
+  const armas = [...tela.querySelectorAll('[data-arma]')];
+  function marcarArma() {
+    for (const b of armas) b.setAttribute('aria-pressed', b.dataset.arma === arma);
+  }
+  for (const b of armas) {
+    Mochila.pintar(b.querySelector('.icone'), b.dataset.arma);
+    b.onclick = () => {
+      arma = b.dataset.arma;
+      guardar();
+      marcarArma();
+    };
+  }
+  marcarArma();
+  let jaComecou = false; // a mochila só é enchida na primeira vez que se entra no jogo
+  function comecar() {
+    if (jaComecou) {
+      if (Mochila.quantos(arma)) Mochila.equipar(arma);
+      return;
     }
-    requestAnimationFrame(retratos);
+    jaComecou = true;
+    Mochila.comecar(arma);
   }
 
   // ------------------------------------------------------------ páginas
@@ -89,10 +96,10 @@ const Menu = (() => {
   }
   function abrir(p = 'inicio') {
     if ($('panel').open) $('panel').close();
+    if ($('mochila').open) $('mochila').close();
     keys.clear();
     pagina(p);
     if (!tela.open) tela.showModal();
-    requestAnimationFrame(retratos);
   }
   function fechar() {
     Sala.cancelarBusca();
@@ -107,6 +114,7 @@ const Menu = (() => {
   $('jogarOffline').onclick = () => {
     guardar();
     if (__online.connected) __online.sair();
+    comecar();
     fechar();
   };
 
@@ -123,6 +131,7 @@ const Menu = (() => {
       if (__online.connected) __online.sair();
       canal = await abrirCanal();
       await __online.entrar(nome(), '', canal);
+      comecar();
       fechar();
     } catch (e) {
       canal?.close?.();
@@ -174,6 +183,7 @@ const Menu = (() => {
   }
   $('comConta').onclick = () => {
     guardar();
+    comecar();
     fechar();
     __online.abrirConta();
   };

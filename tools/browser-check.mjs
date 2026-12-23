@@ -1,9 +1,9 @@
 // Teste do jogo (index.html + jogo.js + online.js) no Chrome/Edge headless.
 // Verifica: carrega sem erros, o sobrevivente anda e corre, o modo online
 // conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
-// gráficos, portas, carros, guincho e carga; e uma sala host + convidado (PeerJS local).
+// gráficos, portas, carros, guincho e carga; mochila, armas e montagem; e uma sala host + convidado (PeerJS local).
 // Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
-//      npm run test:browser -- base    (só uma parte: base, mundo ou sala)
+//      npm run test:browser -- base    (só uma parte: base, mundo, mochila ou sala)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,6 +52,10 @@ const chrome = spawn(
     `--remote-debugging-port=${DBG}`,
     `--user-data-dir=${path.join(tmp, 'p')}`,
     '--no-first-run',
+    // sem placa de vídeo o navegador desenha o WebGL pelo processador
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
     '--window-size=1280,720',
     '--use-fake-ui-for-media-stream',
     '--use-fake-device-for-media-stream',
@@ -157,6 +161,9 @@ async function newPage() {
   return p;
 }
 
+// gráficos no mínimo, para o teste não depender da velocidade do computador
+const LEVE = "Graficos.mudar({ nivel: 'baixa', fps: 0 }); true";
+
 async function testarBase(URL) {
   const p = await newPage();
   await p.send('Page.navigate', { url: URL });
@@ -166,6 +173,7 @@ async function testarBase(URL) {
       "typeof player !== 'undefined' && document.getElementById('street').textContent.length > 3",
     ),
   );
+  await p.eval(LEVE);
   await sleep(1500);
   const isolar =
     "for(const q of infected){if(Math.hypot(q.x-player.x,q.y-player.y)<25&&q.estado!=='morto'){q.x=q.ox=q.x+400;q.y=q.oy=q.y+400}}health=100;if(document.getElementById('panel').open)document.getElementById('panel').close();true";
@@ -234,14 +242,14 @@ async function testarBase(URL) {
     zr === null ? 'sem posição' : await p.eval(`infected.find(q=>q.id===${zr}).estado`),
   );
   await p.eval(`infected.find(q=>q.id===${zr}).x+=400;true`);
-  // golpes até matar um comum (60 de vida, 15 por golpe)
+  // golpes de bastão até matar um comum (60 de vida, 22 por golpe)
   await p.eval(isolar);
   const zg = await p.eval(
-    "(()=>{const z=infected.find(q=>q.estado!=='morto'&&q.tipo==='comum'&&Math.hypot(q.x-player.x,q.y-player.y)>20);face[0]=1;face[1]=0;const [ax,ay]=paraMundo(.9,0),x=player.x+ax,y=player.y+ay;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,vida:60,recarga:9,hurtT:0});return z.id})()",
+    "(()=>{const z=infected.find(q=>q.estado!=='morto'&&q.tipo==='comum'&&Math.hypot(q.x-player.x,q.y-player.y)>20);face=[1,0];const x=player.x+.9,y=player.y;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,vida:60,recarga:9,hurtT:0});return z.id})()",
   );
   for (let i = 0; i < 5; i++) {
     await p.eval(
-      `(()=>{const z=infected.find(q=>q.id===${zg});if(z.estado!=='morto'){const [ax,ay]=paraMundo(.9,0);z.x=player.x+ax;z.y=player.y+ay;z.recarga=9}return true})()`,
+      `(()=>{const z=infected.find(q=>q.id===${zg});if(z.estado!=='morto'){z.x=player.x+.9;z.y=player.y;z.recarga=9}return true})()`,
     );
     await p.key(' ', 'keyDown');
     await sleep(40);
@@ -272,7 +280,7 @@ async function testarBase(URL) {
   // retrato dos três tipos + um corpo
   await p.eval(isolar);
   await p.eval(
-    `(()=>{zoom=zoomAlvo=30;health=100;const ids=[];for(const t of ['comum','corredor','resistente']){const z=infected.find(q=>q.estado!=='morto'&&q.tipo===t&&Math.hypot(q.x-player.x,q.y-player.y)>20);const k=ids.length;const x=player.x+(k-1)*1.6,y=player.y+2.2;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,fx:0,fy:-1});ids.push(z.id)}const m=infected.find(q=>q.id===${zg});m.x=player.x-1.8;m.y=player.y-1;return true})()`,
+    `(()=>{zoom=zoomAlvo=50;health=100;const ids=[];for(const t of ['comum','corredor','resistente']){const z=infected.find(q=>q.estado!=='morto'&&q.tipo===t&&Math.hypot(q.x-player.x,q.y-player.y)>20);const k=ids.length;const x=player.x+(k-1)*1.6,y=player.y+2.2;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,fx:0,fy:-1});ids.push(z.id)}const m=infected.find(q=>q.id===${zg});m.x=player.x-1.8;m.y=player.y-1;return true})()`,
   );
   await sleep(600);
   await p.shot('01b-zumbis');
@@ -288,6 +296,7 @@ async function testarBase(URL) {
   ]) {
     await pg.send('Page.navigate', { url: URL });
     await pg.waitFor("typeof player !== 'undefined' && !!document.getElementById('onlineBtn')");
+    await pg.eval(LEVE);
     await pg.eval(
       `(()=>{document.getElementById('onlineBtn').click();document.getElementById('onName').value='${name}';document.getElementById('onPass').value='teste123';document.querySelector('#onlineDialog form').requestSubmit();return true})()`,
     );
@@ -369,12 +378,28 @@ async function testarMundo(URL) {
       "(()=>{Graficos.mudar({nivel:'baixa'});const a=screenCanvas.width;Graficos.mudar({nivel:'ultra'});const b=screenCanvas.width;Graficos.mudar({nivel:'media'});return a<b})()",
     ),
   );
+  const o0 = await p.eval('Cena.camera.orbita');
+  for (const [type, x] of [
+    ['mousePressed', 500],
+    ['mouseMoved', 560],
+    ['mouseMoved', 640],
+    ['mouseReleased', 640],
+  ])
+    await p.send('Input.dispatchMouseEvent', { type, x, y: 400, button: 'left', buttons: 1, clickCount: 1 });
+  await sleep(900);
+  check('arrastar o mouse gira a câmera', Math.abs((await p.eval('Cena.camera.orbita')) - o0) > 0.5);
   check(
-    'câmera gira nas quatro posições e volta',
+    'ponto da tela e ponto do chão combinam',
     await p.eval(
-      '[0,1,2,3].every(n=>{giro=n;const [x,y]=paraMundo(...vista(3,-7));return x===3&&y===-7})&&(girarCamera(2),true)',
+      '(()=>{const [a,b]=Cena.naTela(player.x+4,player.y-3,0),[x,y]=Cena.noChao(a,b);return Math.hypot(x-player.x-4,y-player.y+3)<.05})()',
     ),
   );
+  await p.eval(LEVE);
+  // anda para longe da câmera com W, em qualquer rotação
+  const w =
+    await p.eval(`(() => { const [x, y] = tours[0] && [player.x, player.y], o = Cena.camera.orbita; keys.add('w'); mover(0.05); keys.delete('w');
+    const d = [player.x - x, player.y - y]; return [d[0] * Math.sin(o) - d[1] * Math.cos(o), Math.hypot(...d)]; })()`);
+  check('W anda para longe da câmera', w[1] > 0.05 && w[0] / w[1] > 0.99);
 
   // casa: entra, tranca, zumbi bate até arrombar
   await p.eval(`window.CASA = nearby([player.x-40,player.y-40,player.x+40,player.y+40])
@@ -401,13 +426,14 @@ async function testarMundo(URL) {
   check('E sai da casa', await p.eval('indoors === null'));
 
   // carro: dirigir, virar, bater, engatar carroça, guinchar e levar carga
-  await p.eval(`window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado);
+  await p.eval(`window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado && c.m.a < 2.4);
+    Mundo.chao.clear();
     window.RUA = (() => { let m = null, l = 0; for (const r of roads) if (r.w >= 10) for (let i = 1; i < r.p.length; i++) {
       const [a, b] = [r.p[i-1], r.p[i]], d = Math.hypot(b[0]-a[0], b[1]-a[1]); const miolo = (q) => q[0] > bounds[0]+60 && q[0] < bounds[2]-60 && q[1] > bounds[1]+60 && q[1] < bounds[3]-60;
       if (d > l && miolo(a) && miolo(b)) { l = d; m = [a, b, d]; } } return m; })();
     window.pista = (c, t) => { const [a, b, d] = RUA; c.dx = (b[0]-a[0])/d; c.dy = (b[1]-a[1])/d; c.x = a[0]+c.dx*t; c.y = a[1]+c.dy*t; c.v = c.lat = c.giro = 0; realocar(c); };
     for (const o of nearby(box([RUA[0], RUA[1]]))) if (o.type === 'car' || o.type === 'carroca') { o.x = 5000; realocar(o); }
-    pista(C, 8); [player.x, player.y] = Veiculos.noMundo(C, 0, 1.7); updateUI(); true`);
+    pista(C, 8); [player.x, player.y] = Veiculos.noMundo(C, 0, C.m.l + 0.6); updateUI(); true`);
   await p.hold(['e'], 60);
   check('E entra no carro como motorista', await p.eval('Mundo.carro() === C && C.ocup[0] === 1'));
   await p.key('w', 'keyDown');
@@ -420,7 +446,7 @@ async function testarMundo(URL) {
   await p.key(' ', 'keyUp');
   check('freio de mão para o carro', parou);
   await p.eval(
-    `window.K = Veiculos.lista.find(c => c.type === 'carroca'); pista(C, 20); pista(K, 15.4); updateUI(); true`,
+    `window.K = Veiculos.lista.find(c => c.type === 'carroca'); pista(C, 20); pista(K, 20 - C.m.a - 2.6); updateUI(); true`,
   );
   await p.hold(['g'], 60);
   check('G engata a carroça', await p.eval('C.reboque === K.i && K.puxadoPor === C.i'));
@@ -439,7 +465,7 @@ async function testarMundo(URL) {
   await p.hold(['g'], 60);
   check('G solta a carroça', await p.eval('C.reboque === null'));
   await p.eval(
-    `window.Q = Veiculos.lista.find(c => c.type === 'car' && c.quebrado); K.x = 5000; realocar(K); pista(C, 20); pista(Q, 14.6); updateUI(); true`,
+    `window.Q = Veiculos.lista.find(c => c.type === 'car' && c.quebrado && c.m.a < 2.4); K.x = 5000; realocar(K); pista(C, 20); pista(Q, 20 - C.m.a - Q.m.a - 1); updateUI(); true`,
   );
   await p.hold(['g'], 60);
   await p.key('w', 'keyDown');
@@ -475,6 +501,99 @@ async function testarMundo(URL) {
   check('sem erros no console (mundo)', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
 }
 
+// ------------------------------------------- mochila, armas e montagem
+async function testarMochila(URL) {
+  const p = await newPage();
+  await p.send('Page.navigate', { url: URL });
+  await p.waitFor("typeof Menu !== 'undefined' && document.getElementById('street').textContent.length > 3");
+  await p.eval(LEVE);
+  await p.eval("for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 12; true");
+  check(
+    'todo item tem desenho, receita válida e modelo',
+    await p.eval(
+      'Object.keys(art.objects).every(t=>Mochila.ITENS[t]?.texto&&art.objects[t].mesh.length>0)&&Mochila.RECEITAS.every(r=>Mochila.existe(r.da)&&Object.keys(r.de).every(Mochila.existe))',
+    ),
+  );
+  await p.hold(['b'], 60);
+  check('B abre a mochila', await p.eval("document.getElementById('mochila').open"));
+  await p.hold(['b'], 60);
+  check('B fecha a mochila', await p.eval("!document.getElementById('mochila').open"));
+  // pega do chão
+  await p.eval(`Mundo.chao.clear(); Mundo.novoItem('pano', 2, player.x + 0.4, player.y); updateUI(); true`);
+  await p.hold(['q'], 60);
+  check('Q pega o item do chão', await p.eval("Mochila.quantos('pano') === 2 && Mundo.chao.size === 0"));
+  // monta clicando na receita
+  await p.eval("Mochila.alternar(); document.querySelector('.receita:not(:disabled)').click(); true");
+  check(
+    'montar curativo gasta 2 panos',
+    await p.eval("Mochila.quantos('pano') === 0 && Mochila.quantos('curativo') === 3"),
+  );
+  check('sem material não monta', await p.eval('!Mochila.montar(Mochila.RECEITAS[1])'));
+  await p.shot('07-mochila');
+  // usa e larga pelos botões
+  const clicar = (item, botao) =>
+    p.eval(`(() => { const e = Mochila.espacos.findIndex(q => q && q.tipo === '${item}');
+      document.querySelectorAll('.espaco')[e].click();
+      [...document.querySelectorAll('#itemAcoes button')].find(b => b.textContent === '${botao}').click(); return true; })()`);
+  await p.eval('health = 50; true');
+  await clicar('curativo', 'Usar');
+  check(
+    'usar curativo recupera 30 de vida',
+    await p.eval("Math.round(health) === 80 && Mochila.quantos('curativo') === 2"),
+  );
+  await clicar('agua', 'Largar 2');
+  check(
+    'largar põe o item no chão',
+    await p.eval(
+      "Mochila.quantos('agua') === 0 && [...Mundo.chao.values()].some(o => o.tipo === 'agua' && o.n === 2)",
+    ),
+  );
+  await clicar('pistola', 'Equipar');
+  check(
+    'mochila cheia não perde nem duplica',
+    await p.eval(
+      `(() => { const n = Mochila.cabem('sucata'), s = Mochila.guardar('sucata', n + 5), q = Mochila.quantos('sucata'); Mochila.tirar('sucata', q); return s === 5 && q === n; })()`,
+    ),
+  );
+  await p.eval("document.getElementById('mochila').close(); true");
+  // pistola: mata de longe, gasta bala e recarrega
+  await p.eval(`window.Z = infected.find(z => z.tipo === 'comum'); [player.x, player.y] = start;
+    for (let a = 0; a < 6.3; a += 0.2) { const x = player.x + Math.cos(a) * 7, y = player.y + Math.sin(a) * 7;
+      if (blocked(x, y)) continue; Object.assign(Z, { x, y, ox: x, oy: y, casa: null, estado: 'parado', timer: 99, vida: 60, deadT: 0, hurtT: 0, fx: Math.cos(a), fy: Math.sin(a) });
+      if (Zumbis.podeVer({ ...Z, fx: -Z.fx, fy: -Z.fy }, 7)) break; } true`);
+  await p.hold([' '], 40);
+  await sleep(500);
+  const vida = await p.eval('Z.vida');
+  await p.hold([' '], 40);
+  await sleep(500);
+  check(
+    'pistola acerta de longe e mata',
+    vida === 10 && (await p.eval("Z.estado === 'morto'")),
+    `vida ${vida}`,
+  );
+  check('cada tiro gasta uma bala', await p.eval('Mochila.pente === 4'));
+  await p.hold(['r'], 60);
+  check('R recarrega', await p.eval("Mochila.pente === 6 && Mochila.quantos('municao') === 10"));
+  await p.hold(['1'], 60);
+  check('1 volta para o bastão', await p.eval("Mochila.mao === 'bastao'"));
+  // conserta carro e porta
+  await p.eval(`window.Q = Veiculos.lista.find(c => c.type === 'car' && c.quebrado); [player.x, player.y] = Veiculos.noMundo(Q, 0, Q.m.l + 0.6);
+    Mochila.guardar('reparo', 1); Mochila.usar(Mochila.espacos.findIndex(e => e?.tipo === 'reparo')); true`);
+  check('kit de reparo faz o carro pegar', await p.eval('!Q.quebrado && Q.vida === 100'));
+  await p.eval(`window.CASA = houses.find(h => Mundo.entrada(h)); { const e = Mundo.entrada(CASA); player.x = e.px; player.y = e.py; }
+    Mundo.machucarPorta(CASA.id, 900); Mochila.guardar('tabua', 1); Mochila.usar(Mochila.espacos.findIndex(e => e?.tipo === 'tabua')); true`);
+  check(
+    'tábua conserta a porta quebrada',
+    await p.eval('!Mundo.porta(CASA.id).quebrada && Mundo.porta(CASA.id).vida === 100'),
+  );
+  // casas: dá para entrar, andar e achar coisas em todas as sorteadas
+  const ruins =
+    await p.eval(`(() => { const ruins = []; for (let i = 3; i < houses.length; i += 97) { const e = Mundo.entrada(houses[i]); if (!e) continue;
+    const q = Mundo.comodo(i); if (roomBlocked(e.dx, e.dy, q) || q.alcanca.length < 6) ruins.push(i); } return ruins; })()`);
+  check('dá para entrar nas casas sorteadas', ruins.length === 0, ruins.join(' '));
+  check('sem erros no console (mochila)', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
+}
+
 // ------------------------------------------- sala direta: host e convidado
 async function testarSala(URL) {
   let PeerServer;
@@ -496,7 +615,7 @@ async function testarSala(URL) {
     await pg.send('Page.navigate', { url: base });
     await pg.waitFor("typeof Menu !== 'undefined' && Menu.aberto()");
     await pg.eval(
-      `document.getElementById('apelido').value='${nome}';document.querySelectorAll('.carta')[${pers}].click();document.querySelector('#pag-inicio [data-pag=online]').click();true`,
+      `${LEVE}; document.getElementById('apelido').value='${nome}';document.querySelectorAll('.carta')[${pers}].click();document.querySelector('#pag-inicio [data-pag=online]').click();true`,
     );
   }
   await b.eval("document.querySelector('[data-pag=procurar]').click();true");
@@ -580,6 +699,7 @@ async function testarSala(URL) {
 
   // zumbis: o host calcula, o convidado vê no mesmo lugar e consegue matar
   const n = await a.eval(`(() => { const r = [...__online.remotes.values()][0];
+    [player.x, player.y] = start; // longe, para o zumbi escolher o convidado
     const z = infected.find(z => z.estado !== 'morto' && z.tipo === 'comum');
     for (let t = 0; t < 6.3; t += .2) { const x = r.rx + Math.cos(t) * 5, y = r.ry + Math.sin(t) * 5; if (blocked(x, y) || onWater(x, y)) continue;
       Object.assign(z, { x, y, ox: x, oy: y, estado: 'parado', timer: 99, vida: 60 }); z.fx = -Math.cos(t); z.fy = -Math.sin(t);
@@ -601,6 +721,41 @@ async function testarSala(URL) {
   );
   await a.eval(
     "__online.openChat();document.querySelector('#onChat input').value='salve';document.querySelector('#onChat form').requestSubmit();true",
+  );
+  // doar: o item sai da mochila de um e entra na do outro
+  await a.eval(
+    `{ const r = [...__online.remotes.values()][0]; player.x = r.rx + 1; player.y = r.ry; } Mochila.guardar('kit', 1); health = 100; true`,
+  );
+  await sleep(500);
+  await a.eval(`Mochila.alternar(); document.querySelectorAll('.espaco')[Mochila.espacos.findIndex(e => e?.tipo === 'kit')].click();
+    [...document.querySelectorAll('#itemAcoes button')].find(b => /^Doar 1 para Leandro/.test(b.textContent)).click(); document.getElementById('mochila').close(); true`);
+  check(
+    'host doa um item para o convidado',
+    (await b.waitFor("Mochila.quantos('kit') === 1", 3000)) && (await a.eval("Mochila.quantos('kit') === 0")),
+  );
+  await b.eval("Mochila.doar(Mochila.espacos.findIndex(e => e?.tipo === 'kit'), 1, 1); true");
+  check('convidado devolve para o host', await a.waitFor("Mochila.quantos('kit') === 1", 3000));
+  await b.eval("Mochila.largar(Mochila.espacos.findIndex(e => e?.tipo === 'comida'), 1); true");
+  const noChao = await a.waitFor(
+    "[...Mundo.chao.values()].some(o => o.id >= 5000 && o.id < 100000 && o.tipo === 'comida')",
+    3000,
+  );
+  await a.eval(
+    "Mundo.pedir({ k: 'catar', id: [...Mundo.chao.values()].find(o => o.id >= 5000 && o.id < 100000 && o.tipo === 'comida').id }); true",
+  );
+  check(
+    'item largado por um é pego pelo outro',
+    noChao &&
+      (await a.eval("Mochila.quantos('comida') === 2")) &&
+      (await b.waitFor(
+        "![...Mundo.chao.values()].some(o => o.id >= 5000 && o.id < 100000 && o.tipo === 'comida')",
+        3000,
+      )),
+  );
+  await b.eval('Mochila.equipar("pistola"); true');
+  check(
+    'o outro vê a arma na mão',
+    await a.waitFor("[...__online.remotes.values()][0].arma === 'pistola'", 3000),
   );
   check(
     'chat na sala',
@@ -649,6 +804,7 @@ try {
   await Promise.all([
     faz('base') && testarBase(URL),
     faz('mundo') && testarMundo(URL),
+    faz('mochila') && testarMochila(URL),
     faz('sala') && testarSala(URL),
   ]);
 } catch (e) {
