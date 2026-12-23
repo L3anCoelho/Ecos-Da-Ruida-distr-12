@@ -26,6 +26,7 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `cabine.js`                | carros por dentro: volante, painel, câmbio, rádio e bancos dos 15 veículos, e a câmera do banco              |
 | `luz.js`                   | hora do dia, sol, postes, janelas, faróis e lanterna                                                         |
 | `som.js`                   | sons gerados pelo navegador                                                                                  |
+| `olhos.js`                 | primeira pessoa a pé: câmera, mira, mouse preso na tela e as mãos                                            |
 | `sala.js`                  | salas online direto entre navegadores (PeerJS)                                                               |
 | `lib/`                     | bibliotecas: PeerJS e Three.js                                                                               |
 | `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                                         |
@@ -57,6 +58,7 @@ Na tela inicial, escolha apelido, personagem e o modo:
 | B                | Mochila                                                                   |
 | E                | Entrar e sair de casas e carros                                           |
 | C / X            | Fechar ou abrir a porta / trancar ou destrancar                           |
+| P                | Primeira pessoa ou câmera de fora (no carro, o mesmo que C)               |
 | C no carro       | Ver de dentro ou de fora do carro (arraste para olhar em volta)           |
 | L                | Luz da casa; farol do carro                                               |
 | G                | Engatar ou soltar carroça; guinchar carro                                 |
@@ -68,6 +70,18 @@ Na tela inicial, escolha apelido, personagem e o modo:
 | Roda do mouse    | Zoom                                                                      |
 | Esc              | Pausa e gráficos (baixe a Qualidade se estiver travando)                  |
 
+### Primeira pessoa
+
+- Aperte P. No computador, clique na cena: o mouse passa a virar a cabeça e o clique ataca onde está a mira.
+  Esc solta o mouse e pausa. Se o navegador não deixar prender o mouse, arraste para olhar.
+- Dentro de casa aparecem as paredes inteiras, janelas e teto (`interior(..., true)`, em `cidade.js`).
+
+### Um jogador contra o outro
+
+No online o fogo é livre: golpes e tiros ferem os outros jogadores (30% menos do que um infectado). Dentro
+do carro só o tiro acerta, e a lataria segura parte. O tiro automático nunca escolhe gente, só infectados.
+Quem cai volta para a Rua Abacatuaja com a mochila e fica protegido de jogadores por 5 segundos.
+
 ### No celular
 
 Abra o mesmo link no celular: os controles aparecem sozinhos, deitado ou em pé. Para ver no
@@ -75,6 +89,7 @@ computador, abra com `?toque=1` no fim do endereço.
 
 - **A pé**: direcional na esquerda (empurrar pouco anda devagar); na direita, atacar (segure para repetir), correr, trocar de arma, recarregar e lanterna.
 - **No carro**: volante na esquerda; na direita, acelerador, freio (parado, dá ré) e P, o freio de mão. Farol, buzina, guincho e descer aparecem no meio.
+- O olho liga e desliga a primeira pessoa.
 - Arraste na cena para girar a câmera e use dois dedos para o zoom.
 - No online, o balão abre o chat e o microfone fala enquanto estiver apertado (entre na voz pelo botão Online).
 
@@ -210,6 +225,7 @@ O `bairro.js` (o mapa) fica de fora da formatação (`.prettierignore`).
 ```
 npm run test:browser    # jogo, zumbis, casas, carros e online com dois jogadores (banco em memória)
                         # só uma parte: npm run test:browser -- base | mundo | mochila | visual | sala
+                        # | celular | cabine | olhos
 npm run test:server     # servidor (banco em memória)
 npm run test:supabase   # teste ao vivo no Supabase (cria um jogador "teste_xxxxxx")
 ```

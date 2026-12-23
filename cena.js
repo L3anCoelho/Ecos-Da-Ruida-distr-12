@@ -97,12 +97,13 @@ const Cena = (() => {
     );
   }
   let longe = 300,
-    dentroDoCarro = false;
+    dentroDoCarro = false,
+    rente = 0.35; // a menor distância que aparece em primeira pessoa
   /**
    * Câmera na cabeça de alguém: olho [x, y, z], para que lado olha (como a orbita), quanto
    * levanta o olhar, campo de visão vertical e alcance (vale como a distância da outra câmera).
    */
-  function primeiraPessoa(de, rumo, sobe, campo, alcance) {
+  function primeiraPessoa(de, rumo, sobe, campo, alcance, perto = 0.35) {
     const a = camera,
       c = Math.cos(rumo),
       s = Math.sin(rumo),
@@ -110,6 +111,7 @@ const Cena = (() => {
       ss = Math.sin(sobe),
       proporcao = a.largura / a.altura;
     dentroDoCarro = true;
+    rente = perto;
     longe = Math.min(420, alcance * 3.2 + 60);
     olho = de;
     Object.assign(a, { x: de[0], y: de[1], z: de[2], dist: alcance, orbita: rumo });
@@ -689,15 +691,24 @@ const Cena = (() => {
     gl.uniform1f(u.recorta, 0);
     return u;
   }
-  /** O carro por dentro: bem perto do olho, com a sua própria profundidade. */
+  /** O carro por dentro ou as mãos: bem perto do olho, com a sua própria profundidade. */
   function interior(q, u, comSombra) {
     gl.clear(gl.DEPTH_BUFFER_BIT);
+    const vista = [R, U, D];
+    if (q.maos) {
+      // as mãos ficam paradas na tela mesmo olhando para cima ou para baixo
+      const n = Math.hypot(R[0], R[1]) || 1;
+      R = [R[0] / n, R[1] / n, 0];
+      D = [R[1], -R[0], 0];
+      U = [0, 0, 1];
+    }
     calcularVisao(0.03);
+    [R, U, D] = vista;
     gl.useProgram(cores.p);
     gl.uniformMatrix4fv(u.visao, false, matVisao);
     gl.uniform1f(u.recorta, 0);
     // a luz entra pelos vidros: a sombra do teto pesa menos aqui dentro
-    gl.uniform3f(u.ajuste, q.forca * 0.5, comSombra ? 1 : 0, q.tempo % 1000);
+    gl.uniform3f(u.ajuste, q.forca * (q.abrigado ? 0.05 : 0.5), comSombra ? 1 : 0, q.tempo % 1000);
     for (const o of q.cabine) objeto(u, o, true);
   }
   /**
@@ -741,7 +752,7 @@ const Cena = (() => {
    */
   function desenhar(q) {
     quadroN++;
-    calcularVisao(dentroDoCarro ? 0.35 : undefined);
+    calcularVisao(dentroDoCarro ? rente : undefined);
     const lista = quadrasVisiveis(q.tudo),
       menos = q.menosCasa ?? null;
     ultimas = lista.length;
@@ -832,7 +843,7 @@ const Cena = (() => {
     },
     /** Tudo o que define a vista atual (o cenario3d.js usa a mesma câmera). */
     get vista() {
-      return { R, U, D, olho, tanX, tanY, longe, dentro: dentroDoCarro };
+      return { R, U, D, olho, tanX, tanY, longe, dentro: dentroDoCarro, rente };
     },
   };
 })();

@@ -79,6 +79,7 @@ const PUBLIC = [
   'som.js',
   'veiculos.js',
   'cabine.js',
+  'olhos.js',
   'mundo.js',
   'luz.js',
   'sala.js',

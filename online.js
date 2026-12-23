@@ -526,9 +526,15 @@
         moving: r.anim !== 'idle',
         run: r.anim === 'run',
         ph: r.ph,
+        ferido: performance.now() < (r.feridoAte || 0),
       });
     }
     return out;
+  };
+  /** Um jogador levou um golpe de outro: pisca em vermelho para todos. */
+  window.onlineFerido = (id) => {
+    const r = remotes.get(id);
+    if (r) r.feridoAte = performance.now() + 260;
   };
 
   // Para os zumbis e as luzes: onde está cada um dos outros.
@@ -617,7 +623,7 @@
     }
     const c = Mundo.carro(),
       p = casa === null && c ? c : player;
-    if (!Cabine.ativa())
+    if (!Cabine.ativa() && !Olhos.ativa())
       nome(p.x, p.y, alturaDoNome(c, myId), myName, true, voice.enabled, voice.speaking, myBubble);
     g.restore();
   };

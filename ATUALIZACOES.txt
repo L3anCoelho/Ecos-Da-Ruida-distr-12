@@ -1,0 +1,114 @@
+ECO DAS RUÍNAS: DISTRITO 12 — HISTÓRICO DE ATUALIZAÇÕES
+================================================
+
+COMO LER
+- A versão mais nova fica sempre em cima. Leia de cima para baixo.
+- O número no alto é a versão atual do projeto.
+- Cada versão tem estas partes (só aparecem as que tiverem algo):
+    NOVO ................. o que passou a existir
+    MUDOU ................ o que já existia e agora funciona de outro jeito
+    CORRIGIDO ............ defeitos resolvidos
+    ARQUIVOS ............. onde a mudança foi feita
+    TESTES ............... o que foi conferido antes de entregar
+    PROBLEMAS CONHECIDOS . o que ainda está com defeito
+- Numeração: o número do meio sobe quando entra coisa nova (0.2.0 -> 0.3.0).
+  O último sobe quando é só conserto (0.2.0 -> 0.2.1).
+
+REGRA DO PROJETO
+A cada atualização, antes de entregar: acrescentar a nova versão no alto deste
+arquivo e colocar o mesmo número no "package.json". Versões antigas não se apagam.
+
+
+------------------------------------------------
+VERSÃO 0.3.0 — 23/12/2026   (ATUAL)
+Primeira pessoa, celular e fogo amigo
+------------------------------------------------
+
+NOVO
+- Primeira pessoa a pé (tecla P ou botão do olho), na rua e dentro das casas,
+  com mira, mãos e arma na tela. Dentro de casa há paredes inteiras e teto.
+- Primeira pessoa dentro dos carros (tecla C), com interior nos 15 veículos.
+- Fogo amigo: no online, golpes e tiros ferem os outros jogadores. Quem cai
+  fica sabendo quem derrubou, e volta protegido por 5 segundos.
+- Jogo no celular: controles de toque a pé e no carro, deitado ou em pé.
+- Opções para inverter a câmera, separadas para os lados e para cima e baixo.
+- Nome e logo novos: Eco das Ruínas: Distrito 12.
+
+MUDOU
+- Arrastar a câmera ficou invertido nos dois eixos, no mouse e no toque.
+- O volante do celular gira até 240 graus para cada lado.
+- Salas online: quem está na versão antiga não encontra quem está na nova.
+
+CORRIGIDO
+- Celular deitado: o direcional pegava o toque dos botões do meio.
+
+ARQUIVOS
+- Criados: olhos.js, cabine.js, toque.js, toque.css, interface/toque/,
+  interface/logo.webp
+- Alterados: quase todos os do jogo (index.html, jogo.js, cena.js, cenario3d.js,
+  cidade.js, mundo.js, zumbis.js, online.js, sala.js, menu.js, graficos.js...),
+  server/server.js, tools/browser-check.mjs, README.md, package.json
+
+TESTES
+- Aprovados: jogo 19/19, casas e carros 24/24, mochila 17/17, visual novo 11/11,
+  salas online 27/27, celular 24/24, carros por dentro 10/10, primeira pessoa
+  11/11, servidor 22/22.
+- Celular testado só simulado. Falta um aparelho de verdade.
+- Falta testar cada jogador na sua casa, pela internet, e medir a velocidade em
+  placa de vídeo de verdade.
+
+PROBLEMAS CONHECIDOS
+- Pontes: continua sem dar para atravessar de carro; a pé, só a da Rua Alhandra
+  deixa passar.
+- Um zumbi às vezes trava na quina de uma casa enquanto persegue.
+
+
+------------------------------------------------
+VERSÃO 0.2.0 — 23/12/2026
+Visual novo (3D pixelado) no mapa inteiro
+------------------------------------------------
+
+NOVO
+- Cenário 3D pixelado em todo o bairro: casas, comércios, ruínas, interiores,
+  paróquia, árvores, postes e fiação.
+- Rio Tietê, córregos, pontes, vielas, ruas de terra e linha do trem.
+- Visual novo para os 15 veículos e a carroça.
+- Luz de postes, faróis, lanterna e janelas acesas à noite.
+- Opção "Visual" em Gráficos e som: Novo (3D pixelado) ou Anterior (mais leve).
+- Este arquivo de atualizações.
+
+MUDOU
+- O mapa é montado aos poucos, em pedaços, perto da câmera.
+- Sem placa de vídeo o jogo usa o visual anterior e avisa na tela.
+
+CORRIGIDO
+- O gráfico melhorado sumia ao sair da região de teste. Agora vale no mapa todo.
+
+ARQUIVOS
+- Criados: cenario3d.js, cenario3d-modelos.js, cenario3d-texturas.js,
+  lib/three.min.js, lib/three-LICENSE, ATUALIZACOES.txt
+- Alterados: index.html, cena.js, jogo.js, luz.js, veiculos.js, graficos.js,
+  menu.js, estilo.css, server/server.js, tools/browser-check.mjs, README.md,
+  package.json, package-lock.json
+
+TESTES
+- Aprovados sem placa de vídeo (visual anterior): jogo 19/19, casas e carros
+  23/23, mochila 17/17, salas online 21/21, servidor 22/22, visual 9/9.
+- Com o visual novo forçado, o teste das salas online falhou algumas vezes com o
+  jogo lento (ver o segundo problema abaixo).
+- O teste ao vivo no Supabase não foi rodado.
+- FPS em placa de vídeo de verdade: ainda não medido.
+
+PROBLEMAS CONHECIDOS (já existiam na 0.1.0)
+- Pontes: a rua em cima do rio conta como água, então não dá para atravessar.
+- Online com o jogo lento (cerca de 15 FPS): às vezes um zumbi trava perseguindo
+  e não ataca.
+
+
+------------------------------------------------
+VERSÃO 0.1.0
+Ponto de partida deste histórico
+------------------------------------------------
+- Versão com as mecânicas novas, como foi enviada: casas e carros, mochila,
+  armas e montagem, zumbis, salas online e servidor com contas.
+- O que mudou antes dela não está registrado aqui.

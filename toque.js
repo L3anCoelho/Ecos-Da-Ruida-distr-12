@@ -127,6 +127,7 @@ const Toque = (() => {
   // ------------------------------------------------------------ botões de um toque
   q('toqueCorrer').onclick = () => (corre = !corre);
   q('toqueRecarregar').onclick = () => Mochila.recarregar();
+  q('toqueOlho').onclick = () => Olhos.trocar();
   q('toqueLanterna').onclick = () => ligarLanterna();
   q('toqueTrocar').onclick = () => {
     const tem = [Mochila.quantos('pregos') ? 'pregos' : 'bastao', 'pistola'].filter((t) =>
@@ -194,7 +195,7 @@ const Toque = (() => {
   function atacar() {
     const casa = indoors ? indoors.id : null,
       { alcance, fogo } = Mochila.armaAtual();
-    if (!fogo) {
+    if (!fogo && !Olhos.ativa()) {
       let perto = alcance + 0.4;
       for (const z of infected) {
         const d = Math.hypot(z.x - player.x, z.y - player.y);
@@ -203,7 +204,7 @@ const Toque = (() => {
         face = [(z.x - player.x) / d, (z.y - player.y) / d];
       }
     }
-    Zumbis.socar();
+    Zumbis.socar(Olhos.ativa());
   }
   let vi = '';
   function atualizar() {
@@ -217,7 +218,7 @@ const Toque = (() => {
       on = window.__online,
       modo = !carro ? 'pe' : dirijo ? 'dirigindo' : 'carona',
       fala = !!on?.connected && on.voice.enabled && on.voice.mode === 'ptt',
-      agora = [modo, Mochila.mao, corre, light, fala, !!on?.connected].join();
+      agora = [modo, Mochila.mao, corre, light, fala, !!on?.connected, Olhos.ativa()].join();
     if (agora !== vi) {
       if (raiz.dataset.modo !== modo) soltar();
       vi = agora;
@@ -225,6 +226,7 @@ const Toque = (() => {
       q('toqueCorrer').classList.toggle('aceso', corre);
       q('toqueCorrer').setAttribute('aria-pressed', corre);
       q('toqueLanterna').classList.toggle('aceso', light);
+      q('toqueOlho').classList.toggle('aceso', Olhos.ativa());
       q('toqueRecarregar').hidden = Mochila.mao !== 'pistola';
       q('toqueFalar').hidden = !fala;
       q('toqueChat').hidden = !on?.connected;

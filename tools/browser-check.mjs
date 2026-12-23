@@ -2,9 +2,10 @@
 // Verifica: carrega sem erros, o sobrevivente anda e corre, o modo online
 // conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
 // gráficos, portas, carros, guincho e carga; mochila, armas e montagem; o visual novo no mapa inteiro;
-// uma sala host + convidado (PeerJS local); os controles de celular; e a câmera de dentro do carro.
+// uma sala host + convidado (PeerJS local); os controles de celular; a câmera de dentro do carro; e a
+// primeira pessoa a pé. O tiro de um jogador no outro está na parte "sala".
 // Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
-//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, visual, sala, celular ou cabine)
+//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, visual, sala, celular, cabine ou olhos)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -783,6 +784,44 @@ async function testarSala(URL) {
       3000,
     ),
   );
+  // fogo amigo: um acerta o outro, e quem cai fica sabendo por quem
+  await a.eval(`Mochila.guardar('pistola', 1); Mochila.guardar('municao', 60); true`);
+  const lado = `{ const r = [...__online.remotes.values()][0]; r.rx = r.x ?? r.rx; let ok = 0;
+    for (let t = 0; t < 6.3 && !ok; t += .3) { const x = r.rx + Math.cos(t) * 5, y = r.ry + Math.sin(t) * 5; if (blocked(x, y) || onWater(x, y)) continue;
+      player.x = x; player.y = y; ok = Zumbis.linhaLivre ? Zumbis.linhaLivre(player, { x: r.rx, y: r.ry }) : 1; } }`;
+  const atirar = (certo) =>
+    a.eval(`(() => { const r = [...__online.remotes.values()][0]; face = [r.rx - player.x, r.ry - player.y].map((n) => (n / Math.hypot(r.rx - player.x, r.ry - player.y)) * ${certo ? 1 : -1});
+      Zumbis.socar(true); return 1; })()`);
+  await b.eval('health = 100; contact = 0; true');
+  await a.eval(`Mochila.equipar('pistola'); Mochila.recarregar(); ${lado} true`);
+  await sleep(1800);
+  await atirar(false);
+  await sleep(700);
+  check('tiro para o outro lado não fere o amigo', await b.eval('health === 100'));
+  await atirar(true);
+  check('fogo amigo: o tiro fere o outro jogador', await b.waitFor('health <= 70 && health > 40', 3000));
+  check(
+    'fogo amigo: quem atirou vê o outro ferido',
+    await a.waitFor('[...__online.remotes.values()][0].feridoAte > 0', 3000),
+  );
+  await b.eval('health = 5; true');
+  await sleep(900);
+  await atirar(true);
+  check(
+    'quem cai fica sabendo quem derrubou',
+    await b.waitFor(
+      "document.getElementById('panel').open && document.getElementById('panel').textContent.includes('Xavier derrubou você')",
+      3000,
+    ),
+  );
+  check(
+    'todos são avisados da queda',
+    await a.waitFor("document.getElementById('aviso').textContent.includes('derrubou Leandro')", 3000),
+  );
+  await b.eval("document.getElementById('panel').close(); health = 100; true");
+  await a.eval('Mundo.pedir({ k: "ferir", para: Mundo.jogadores()[1].id, d: 30 }); true');
+  await sleep(500);
+  check('quem acabou de voltar fica protegido', await b.eval('health === 100'));
   // com a aba do host escondida o mundo continua andando (relógio no Worker)
   await a.eval(
     "Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); window.requestAnimationFrame = () => 0; window.T0 = time; true",
@@ -896,6 +935,89 @@ async function testarCabine(URL) {
     [...a.errors, ...b.errors].slice(0, 3).join(' | '),
   );
 }
+// primeira pessoa a pé: a câmera nos olhos, a mira e as mãos
+async function testarOlhos(URL) {
+  const p = await newPage();
+  await p.send('Page.navigate', { url: URL + '&forcar3d=1' });
+  await p.waitFor("window.Cenario3D?.estado.chamadas > 0 && typeof Menu !== 'undefined'", 60000);
+  await p.eval(LEVE);
+  await p.eval(
+    "for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 10; Mochila.guardar('pistola', 1); true",
+  );
+  await p.hold(['p'], 60);
+  await sleep(500);
+  check(
+    'P liga a primeira pessoa a pé',
+    await p.eval(`Olhos.ativa() && document.documentElement.classList.contains('olhos') &&
+      Math.hypot(Cena.camera.x - player.x, Cena.camera.y - player.y) < 0.5 && Cena.camera.z > 1.3 && Cena.camera.z < 2`),
+  );
+  check(
+    'o próprio corpo não aparece, só a sombra',
+    await p.eval('objetosDaCena(0, player).some((o) => o.fora && o.soSombra) && Olhos.maos().length > 0'),
+  );
+  await p.eval('orbitaAlvo = 1; window.P0 = [player.x, player.y]; true');
+  await p.eval(`for (let t = 0; t < 6.3; t += 0.3) { orbitaAlvo = t; const [fx, fy] = Olhos.frente();
+    if ([1, 2, 3, 4].every((d) => !blocked(player.x + fx * d, player.y + fy * d))) break; } true`);
+  await p.hold(['w'], 900);
+  check(
+    'W anda para onde se olha',
+    await p.eval(`(() => { const [fx, fy] = Olhos.frente(), dx = player.x - P0[0], dy = player.y - P0[1], d = Math.hypot(dx, dy);
+      return d > 0.4 && (dx * fx + dy * fy) / d > 0.95; })()`),
+  );
+  await p.shot('15-olhos-rua');
+  // só acerta o que está na mira
+  const tiro = (vira, sobe = 0) =>
+    p.eval(`(() => { const [fx, fy] = Olhos.frente(), z = infected[0];
+      Object.assign(z, { x: player.x + fx * 2.5, y: player.y + fy * 2.5, casa: null, estado: 'parado', timer: 99, vida: 60 });
+      Mochila.guardar('municao', 6); Mochila.equipar('pistola'); Mochila.recarregar(); const o = orbitaAlvo;
+      orbitaAlvo += ${vira}; Olhos.olhar.sobe = ${sobe}; return [o, z.vida]; })()`);
+  const atira = async () => {
+    await sleep(1700);
+    await p.eval('Zumbis.socar(true); true');
+    return p.eval("infected[0].estado === 'morto' ? 0 : infected[0].vida");
+  };
+  await tiro(0.5);
+  check('tiro fora da mira não acerta', (await atira()) === 60);
+  await p.eval('orbitaAlvo -= 0.5; true');
+  await tiro(0, 0.9);
+  check('tiro por cima da cabeça não acerta', (await atira()) === 60);
+  await tiro(0);
+  check('tiro na mira acerta', (await atira()) < 60);
+  await p.eval("infected[0].estado = 'morto'; infected[0].deadT = 99; true");
+  // casas
+  await p.eval(`window.CASA = houses.filter((h) => Mundo.entrada(h) && h.p.length <= 24).sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
+    { const e = Mundo.entrada(CASA); [player.x, player.y] = [e.px, e.py]; } updateUI(); Mundo.usar('e'); true`);
+  await p.waitFor('indoors === CASA', 3000);
+  await sleep(600);
+  check(
+    'dentro de casa há paredes inteiras e teto',
+    await p.eval(`Olhos.ativa() && Math.max(...Mundo.casaInteira(CASA.id).flatMap((f) => f[0].map((v) => v[2]))) > 2.6 &&
+      Cenario3D._teste.modelos.has('comodo')`),
+  );
+  check(
+    'entrar vira o olhar para dentro',
+    await p.eval(
+      '{ const e = Mundo.entrada(CASA), [fx, fy] = Olhos.frente(); fx * e.nx + fy * e.ny < -0.9 }',
+    ),
+  );
+  await p.shot('16-olhos-casa');
+  await p.hold(['p'], 60);
+  await sleep(300);
+  check(
+    'P volta para a câmera de fora',
+    await p.eval(
+      "!Olhos.ativa() && Cena.camera.dist > 8 && !document.documentElement.classList.contains('olhos')",
+    ),
+  );
+  check(
+    'a escolha fica guardada',
+    await p.eval(
+      "(() => { Olhos.trocar(); const g = localStorage.getItem('varzea.olhos'); Olhos.trocar(); return g === '1'; })()",
+    ),
+  );
+  check('sem erros no console (olhos)', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
+}
+
 async function testarCelular(URL) {
   const p = await newPage(),
     pc = await newPage();
@@ -1281,6 +1403,7 @@ try {
     faz('sala') && testarSala(URL),
     faz('celular') && testarCelular(URL),
     faz('cabine') && testarCabine(URL),
+    faz('olhos') && testarOlhos(URL),
   ]);
 } catch (e) {
   check('execução sem exceções', false, e.message);

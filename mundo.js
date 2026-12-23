@@ -150,6 +150,12 @@ const Mundo = (() => {
     }
     return q;
   }
+  /** A mesma casa com paredes até o teto, para a câmera em primeira pessoa. */
+  function casaInteira(id) {
+    const { porta, semDivisoria } = comodo(id),
+      q = city.interior(houses[id], porta, true);
+    return semDivisoria ? q.mesh : [...q.mesh, ...q.divisoria];
+  }
   /** Passos de cada quadradinho até (x, y). 65535 = não chega. */
   function distancias(q, x, y) {
     const { w, h, livre, x0, y0 } = q,
@@ -525,6 +531,23 @@ const Mundo = (() => {
           Zumbis.ferir(z, Math.max(0, Math.min(400, a.d)), a.fx, a.fy, q);
         return;
       }
+      case 'ferir': {
+        // um jogador acertou outro
+        const de = achar(q),
+          para = achar(a.para);
+        if (!de || !para || para.id === q || !num(a.d) || a.d <= 0 || de.casa !== para.casa) return;
+        if (Math.hypot(de.x - para.x, de.y - para.y) > 32) return;
+        // a lataria segura parte do tiro
+        const dano = Math.min(40, a.d) * (para.carro === null ? 1 : 0.4);
+        soPara(para.id, { dano: [dano, de.x, de.y], por: q });
+        return mudar({ acerto: para.id });
+      }
+      case 'caiu': {
+        const de = achar(a.por),
+          quemCaiu = achar(q);
+        if (de && quemCaiu) mudar({ aviso: `${de.nome || 'Host'} derrubou ${quemCaiu.nome || 'o host'}.` });
+        return;
+      }
       case 'ruido':
         if ([a.x, a.y, a.r].every(Number.isFinite)) Zumbis.ruido(a.x, a.y, Math.min(40, a.r));
         return;
@@ -661,7 +684,11 @@ const Mundo = (() => {
       Som.tocar('curar');
       aviso('Você se sente melhor.');
     }
-    if (d.dano && num(d.dano[0])) Zumbis.apanhar(d.dano[0], quem(d.dano[1]), quem(d.dano[2]));
+    if (d.dano && num(d.dano[0]) && (!num(d.por) || time > protegidoAte)) {
+      if (num(d.por)) agressor = { id: d.por, t: time };
+      Zumbis.apanhar(d.dano[0], quem(d.dano[1]), quem(d.dano[2]));
+    }
+    if (num(d.acerto) && d.acerto !== meuId) window.onlineFerido?.(d.acerto);
     conferirCarro();
   }
 
@@ -996,6 +1023,22 @@ const Mundo = (() => {
       rede.acao({ k: 'golpe', i: z.n, d: dano, fx, fy });
     } else Zumbis.ferir(z, dano, fx, fy, meuId);
   }
+  // ------------------------------------------------------------ um jogador contra o outro
+  const DANO_EM_GENTE = 0.7; // as armas são medidas para infectados; em gente doem menos
+  let agressor = null, // o último jogador que me acertou
+    protegidoAte = 0; // quem acabou de voltar não leva golpe de jogador
+  function ferirJogador(id, dano) {
+    pedir({ k: 'ferir', para: id, d: dano * DANO_EM_GENTE });
+  }
+  /** Caí: devolve o nome de quem me derrubou (ou null, se foram os infectados) e avisa todos. */
+  function derrotado() {
+    protegidoAte = time + 5;
+    const por = agressor && time - agressor.t < 0.5 ? achar(agressor.id) : null;
+    agressor = null;
+    if (!por) return null;
+    pedir({ k: 'caiu', por: por.id });
+    return por.nome || 'O outro jogador';
+  }
   /** Avisa o host de um barulho feito aqui. */
   function barulho(x, y, r) {
     if (papel === 'convidado') rede.acao({ k: 'ruido', x, y, r });
@@ -1046,6 +1089,9 @@ const Mundo = (() => {
     conectar,
     mudarPapel,
     golpear,
+    ferirJogador,
+    derrotado,
+    casaInteira,
     barulho,
     machucar,
     carro: () => meu,

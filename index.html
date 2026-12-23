@@ -33,6 +33,11 @@
           <span>Mochila</span>
           <kbd>B</kbd>
         </button>
+        <button type="button" class="botao soTeclado" id="visao" title="Primeira pessoa ou câmera de fora">
+          <i class="ic ic-olho"></i>
+          <span>Visão</span>
+          <kbd>P</kbd>
+        </button>
         <button type="button" class="botao" id="onlineBtn" title="Jogar online">
           <i class="ic ic-amigos"></i>
           <span>Online</span>
@@ -52,6 +57,9 @@
       <canvas id="scene" aria-label="Cenário 3D jogável de Vila Itaim"></canvas>
       <canvas id="camada" aria-hidden="true"></canvas>
       <div class="shade"></div>
+      <!-- mira da primeira pessoa (olhos.js) e a borda vermelha de quem levou um golpe -->
+      <div class="ferido" id="ferido"></div>
+      <i class="mira" id="mira"></i>
       <p class="semGL" id="semGL" hidden>
         Seu navegador está sem placa de vídeo (WebGL 2). Atualize o Chrome ou o Edge e ligue a "aceleração
         gráfica" nas configurações dele.
@@ -124,6 +132,9 @@
         <button type="button" class="redondo" id="toqueLanterna" aria-label="Lanterna">
           <i class="ic ic-lanterna"></i>
         </button>
+        <button type="button" class="redondo" id="toqueOlho" aria-label="Primeira pessoa">
+          <i class="ic ic-olho"></i>
+        </button>
         <button type="button" class="redondo" id="toqueRecarregar" aria-label="Recarregar" hidden>
           <i class="ic ic-recarregar"></i>
         </button>
@@ -167,6 +178,8 @@
         Mochila
         <kbd>F</kbd>
         Lanterna
+        <kbd>P</kbd>
+        Primeira pessoa
         <kbd>ARRASTAR</kbd>
         Girar câmera
         <kbd>RODA</kbd>
@@ -342,6 +355,8 @@
     <script src="cabine.js"></script>
     <!-- mochila: itens, armas, montagem e doação -->
     <script src="mochila.js"></script>
+    <!-- primeira pessoa a pé: câmera, mira e mãos -->
+    <script src="olhos.js"></script>
     <!-- controles do celular -->
     <script src="toque.js"></script>
     <!-- o jogo -->

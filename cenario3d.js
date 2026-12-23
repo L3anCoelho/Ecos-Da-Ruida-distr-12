@@ -66,6 +66,9 @@ const Cenario3D = (() => {
     uTempo: { value: 0 },
     uRecorte: { value: null }, // buraco em volta do sobrevivente: x, y, raio (pixels) e fundo
     uSemCasa: { value: -1 }, // vaga da casa em que se está: ela some e aparece o interior
+    // paredes da casa em que se está, em primeira pessoa: galho não atravessa o cômodo
+    uComodo: { value: Array.from({ length: 24 }, () => new THREE.Vector2()) },
+    uComodoN: { value: 0 },
     uOlho: { value: null },
     uFrente3: { value: null },
     uDireita: { value: null },
@@ -571,7 +574,7 @@ const Cenario3D = (() => {
     const vPlanta = /* glsl */ `
       attribute vec4 aPos, aNor, aDadoP; attribute vec4 aRec; attribute vec2 aTam;
       uniform vec2 uDireita; uniform float uTempo, uSemCasa; uniform vec3 uCima, uMeio;
-      varying vec2 vUvP; flat varying vec4 vPl; varying float vAlto;
+      varying vec2 vUvP, vChaoP; flat varying vec4 vPl; varying float vAlto;
     `;
     const planta = material('planta', {
       lado: THREE.DoubleSide,
@@ -591,12 +594,23 @@ const Cenario3D = (() => {
         transformed = pe + dir * (position.x * aTam.x + bal) + sobe * alt;
         if (uSemCasa > .5 && abs(floor(aDadoP.w * .5) - uSemCasa) < .5) transformed = vec3(0., -99., 0.);
         vUvP = mix(aRec.xy, aRec.zw, vec2(position.x + .5, position.y));
+        vChaoP = (modelMatrix * vec4(transformed, 1.)).xz;
         vPl = aDadoP; vAlto = position.y;`,
       vFim: `#if defined( USE_SHADOWMAP ) || NUM_SPOT_LIGHT_COORDS > 0
           worldPosition.xyz += aNor.xyz * .22;
         #endif`,
-      fPars: 'varying vec2 vUvP; flat varying vec4 vPl; varying float vAlto;',
+      fPars: /* glsl */ `varying vec2 vUvP, vChaoP; flat varying vec4 vPl; varying float vAlto;
+        uniform vec2 uComodo[24]; uniform int uComodoN;
+        bool noComodo(vec2 p) {
+          bool d = false;
+          for (int i = 0, j = uComodoN - 1; i < uComodoN; j = i++) {
+            vec2 a = uComodo[i], b = uComodo[j];
+            if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) d = !d;
+          }
+          return d;
+        }`,
       cor: /* glsl */ `
+        if (uComodoN > 0 && noComodo(vChaoP)) discard;
         vec4 tp = textureLod(tPlantas, vUvP, 0.);
         if (tp.a < .5) discard;
         gMascara = .16;
@@ -1958,15 +1972,16 @@ const Cenario3D = (() => {
     cena.remove(m.malha);
     m.malha.geometry.dispose();
   }
-  /** Cópia que só faz sombra: o próprio carro, quando a câmera está dentro dele. */
+  /** Cópia que só faz sombra: o próprio carro ou corpo, com a câmera em primeira pessoa. */
   function soSombra(h) {
     if (!h.sombra) {
-      const { malha, attrs, tipo, cor, ruim, mancha } = h;
+      const { malha, attrs, tipo, cor, ruim, mancha, gente } = h;
       h.sombra = copias(malha.geometry, malha.material, malha.customDepthMaterial, attrs, {
         tipo,
         cor,
         ruim,
         mancha,
+        gente,
       });
       h.sombra.malha.layers.set(1);
       modelos.set('sombra-' + modelos.size, h.sombra);
@@ -2239,7 +2254,7 @@ const Cenario3D = (() => {
       c = eixo(v.U),
       f = eixo(v.D),
       o = eixo(v.olho),
-      perto = v.dentro ? 0.5 : Math.max(1, Cena.camera.dist * 0.12),
+      perto = v.dentro ? Math.max(v.rente, Mundo.carro() ? 0.5 : 0) : Math.max(1, Cena.camera.dist * 0.12),
       longe = v.longe,
       inclina = v.dentro ? 0 : Cena.camera.inclina; // de dentro do carro o olhar é reto
     camera.projectionMatrix.set(
@@ -2359,6 +2374,9 @@ const Cenario3D = (() => {
       esc = H / alt;
     U.uRecorte.value.set(fx * esc, H - fy * esc, q.raioRecorte * 1.12 * esc, fd - (q.folgaRecorte ?? 0.7));
     U.uSemCasa.value = q.menosCasa === null ? -1 : vagaDaCasa(q.menosCasa);
+    const paredes = v.dentro && q.menosCasa !== null ? houses[q.menosCasa].p : [];
+    U.uComodoN.value = paredes.length <= 24 ? paredes.length : 0;
+    if (U.uComodoN.value) paredes.forEach(([x, y], i) => U.uComodo.value[i].set(x, y));
     iluminar(q, v);
     espalhar(q);
     pintarManchas();

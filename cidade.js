@@ -718,7 +718,83 @@ const city = (() => {
   // Interior no lugar de verdade da casa: mesma planta, com parede baixa, móveis e uma
   // divisória. "porta" é o ponto de quem acaba de entrar. Os móveis usam os eixos da
   // fachada (u ao longo dela, v para dentro).
-  function interior(o, porta) {
+  const TETO = 2.7; // altura do teto na primeira pessoa
+  /**
+   * Parede inteira de um lado da casa, com vão de porta e janelas abertas para a rua.
+   * n: da parede para dentro, já com a grossura. meio: metros até o centro da porta, ou null.
+   */
+  function paredeInteira(m, A, B, l, n, meio) {
+    const u = [(B[0] - A[0]) / l, (B[1] - A[1]) / l],
+      P = (t, z, k) => [A[0] + u[0] * t + n[0] * k, A[1] + u[1] * t + n[1] * k, z],
+      vaos = meio === null ? [] : [[Math.max(0, meio - 0.47), Math.min(l, meio + 0.47), 0.1, 2.08]],
+      quantas = Math.min(6, Math.floor((l - 0.6) / 2.4));
+    for (let i = 0; i < quantas; i++) {
+      const c = (l * (i + 0.5)) / quantas;
+      if (meio === null || Math.abs(c - meio) > 1.35) vaos.push([c - 0.6, c + 0.6, 1.08, 2.05]);
+    }
+    vaos.sort((a, b) => a[0] - b[0]);
+    const pano = (t0, t1, z0, z1) => {
+      if (t1 - t0 < 0.01 || z1 - z0 < 0.01) return;
+      quad(m, P(t0, z0, 1), P(t1, z0, 1), P(t1, z1, 1), P(t0, z1, 1), '#a9a68e', 1);
+      if (z0 < 0.15)
+        quad(m, P(t0, z0, 1.06), P(t1, z0, 1.06), P(t1, 0.24, 1.06), P(t0, 0.24, 1.06), '#6f5c45', 1);
+    };
+    let t = 0;
+    for (const [a, b, z0, z1] of vaos) {
+      pano(t, a, 0.1, TETO);
+      pano(a, b, 0.1, z0);
+      pano(a, b, z1, TETO);
+      const cor = '#c9c2a6',
+        fora = z0 > 0.5 ? -0.1 : -1.4;
+      for (const [p, q] of [
+        [
+          [a, z0],
+          [a, z1],
+        ],
+        [
+          [b, z0],
+          [b, z1],
+        ],
+        [
+          [a, z1],
+          [b, z1],
+        ],
+        [
+          [a, z0],
+          [b, z0],
+        ],
+      ])
+        // o batente da porta vai até a folha, que fica do lado de fora
+        quad(m, P(...p, fora), P(...q, fora), P(...q, 1.1), P(...p, 1.1), cor, 0);
+      if (z0 > 0.5) {
+        // caixilho em cruz
+        const c = (a + b) / 2,
+          h = (z0 + z1) / 2;
+        quad(
+          m,
+          P(c - 0.025, z0, 0.4),
+          P(c + 0.025, z0, 0.4),
+          P(c + 0.025, z1, 0.4),
+          P(c - 0.025, z1, 0.4),
+          '#d8cfae',
+          0,
+        );
+        quad(
+          m,
+          P(a, h - 0.02, 0.4),
+          P(b, h - 0.02, 0.4),
+          P(b, h + 0.02, 0.4),
+          P(a, h + 0.02, 0.4),
+          '#d8cfae',
+          0,
+        );
+      }
+      t = b;
+    }
+    pano(t, l, 0.1, TETO);
+  }
+  /** inteira: paredes até o teto (primeira pessoa); sem isso, cortadas para ver de cima. */
+  function interior(o, porta, inteira = false) {
     const { p, id, special } = o,
       r = noise(id * 715 + 514),
       m = [],
@@ -742,13 +818,23 @@ const city = (() => {
       anel = [...planta, planta[0]],
       [pu, pv] = dentro(...porta);
     surface(m, p, 0.1, piso, id % 2 ? 2 : 6);
-    for (const [A, B, l] of edges) {
+    if (inteira) surface(m, p, TETO, '#b9b49f', 1);
+    // o lado da casa onde fica a porta
+    const daPorta = edges
+      .map(([A, B]) => nearest([A, B], ...porta).d)
+      .reduce((melhor, d, i, l) => (d < l[melhor] ? i : melhor), 0);
+    for (const [i, [A, B, l]] of edges.entries()) {
       if (l < 0.05) continue;
       let nx = (-(B[1] - A[1]) / l) * 0.13,
         ny = ((B[0] - A[0]) / l) * 0.13;
       if (!inside(p, (A[0] + B[0]) / 2 + nx, (A[1] + B[1]) / 2 + ny)) {
         nx = -nx;
         ny = -ny;
+      }
+      if (inteira) {
+        const meio = ((porta[0] - A[0]) * (B[0] - A[0]) + (porta[1] - A[1]) * (B[1] - A[1])) / l;
+        paredeInteira(m, A, B, l, [nx, ny], i === daPorta ? meio : null);
+        continue;
       }
       const C = [A[0] + nx, A[1] + ny],
         D = [B[0] + nx, B[1] + ny],
@@ -804,7 +890,7 @@ const city = (() => {
             (Math.abs(u - pu) > 1.1 || Math.abs(v - pv) > 1.3) &&
             por('parede', u, v, 0.46, 0.12)
           )
-            bloco(u, v, 0.1, 0.462, 0.13, 1.02, '#b3ae96', 1, divisoria);
+            bloco(u, v, 0.1, 0.462, 0.13, inteira ? TETO - 0.1 : 1.02, '#b3ae96', 1, divisoria);
       }
       const MOVEIS = {
         cama: [1.25, 1.95, 0.42, '#8d9a86'],

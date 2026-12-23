@@ -7,7 +7,7 @@ const Sala = (() => {
   'use strict';
   const VAGAS = 8,
     MAX = 8, // jogadores por sala
-    VERSAO = 2; // aumente quando uma mudança impedir versões diferentes de jogarem juntas
+    VERSAO = 3; // aumente quando uma mudança impedir versões diferentes de jogarem juntas
   const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
   const PREFIXO = `varzea-itaim-v${VERSAO}-${local ? 'teste-' : ''}`;
   // ?peer=host:porta usa outro servidor de encontro (testes automáticos)

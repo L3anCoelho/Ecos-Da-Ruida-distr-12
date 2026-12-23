@@ -123,6 +123,10 @@
   right: calc(var(--dir) + 32 * var(--u));
   bottom: calc(var(--base) + 104 * var(--u));
 }
+#toqueOlho {
+  right: calc(var(--dir) + 88 * var(--u));
+  bottom: calc(var(--base) + 128 * var(--u));
+}
 #toqueRecarregar {
   right: calc(var(--dir) + 152 * var(--u));
   bottom: calc(var(--base) + 54 * var(--u));
@@ -216,6 +220,7 @@
   border: 0;
 }
 .toque .identity,
+.toque .soTeclado,
 .toque header .botao span,
 .toque .rumo,
 .toque .location h1,

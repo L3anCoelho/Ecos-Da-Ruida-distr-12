@@ -248,8 +248,9 @@ main {
 #cena3d {
   image-rendering: pixelated;
 }
-/* de dentro do carro, a rua fica atrás e o interior (cena.js) na frente */
-.cabine #cena3d {
+/* em primeira pessoa, a rua fica atrás e o interior do carro ou as mãos (cena.js) na frente */
+.cabine #cena3d,
+.olhos #cena3d {
   z-index: -1;
 }
 #scene {
@@ -269,6 +270,41 @@ main {
   background:
     linear-gradient(180deg, #11191766, transparent 17%, transparent 86%, #11191744),
     radial-gradient(ellipse at 50% 50%, transparent 55%, #0c141244);
+}
+.olhos #scene {
+  cursor: none;
+}
+/* mira: quatro traços e um ponto; fecha em X quando o golpe acerta */
+.mira {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 26px;
+  height: 26px;
+  margin: auto;
+  pointer-events: none;
+  background:
+    linear-gradient(#efe6cb, #efe6cb) 12px 12px / 2px 2px,
+    linear-gradient(#efe6cb, #efe6cb) 12px 0 / 2px 7px,
+    linear-gradient(#efe6cb, #efe6cb) 12px 19px / 2px 7px,
+    linear-gradient(#efe6cb, #efe6cb) 0 12px / 7px 2px,
+    linear-gradient(#efe6cb, #efe6cb) 19px 12px / 7px 2px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(1px 1px 0 #111917cc);
+}
+.olhos .mira {
+  display: block;
+}
+.mira.acertou {
+  filter: sepia(1) saturate(9) hue-rotate(-38deg) drop-shadow(1px 1px 0 #111917cc);
+  transform: rotate(45deg);
+}
+.ferido {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, transparent 45%, #8e1c12cc);
 }
 .semGL {
   position: absolute;

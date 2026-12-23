@@ -47,6 +47,7 @@ const Zumbis = (() => {
   let socoT = 0,
     socoDura = 0.28,
     socoRec = 0,
+    acertoT = 0,
     passos = 0;
 
   function criar(x, y, dx, dy, id) {
@@ -621,31 +622,47 @@ const Zumbis = (() => {
     ruido(player.x, player.y, arma.barulho);
     Mundo.barulho(player.x, player.y, arma.barulho);
     const casa = indoors ? indoors.id : null,
-      cone = arma.fogo ? 0.9 : 0.35;
+      cone = arma.fogo ? 0.9 : 0.35,
+      olhos = Olhos.ativa();
+    if (olhos) face = Olhos.frente();
     let alvo = null,
       melhor = Infinity;
-    for (const z of infected) {
-      if (z.estado === 'morto' || z.casa !== casa) continue;
+    const avaliar = (z, gente) => {
       const dx = z.x - player.x,
         dy = z.y - player.y,
         d = Math.hypot(dx, dy);
-      if (d > arma.alcance) continue;
-      const reto = d < 0.6 ? 1 : (dx * face[0] + dy * face[1]) / d,
-        sozinho = arma.fogo && !mirou && d < 14;
-      if (reto < cone && !sozinho) continue;
-      if (arma.fogo && !linhaLivre(player, z)) continue;
-      const nota = d + (reto < cone ? 8 : 0);
+      if (d > arma.alcance) return;
+      const reto = d < 0.6 && !gente ? 1 : (dx * face[0] + dy * face[1]) / (d || 1);
+      let certeiro = reto >= cone;
+      // golpe em gente precisa de mira melhor, para não acertar o amigo ao lado sem querer
+      if (gente) certeiro = reto >= (arma.fogo ? 0.95 : 0.7);
+      if (olhos && arma.fogo) {
+        // em primeira pessoa vale o que está na mira
+        const lado = Math.abs(dx * face[1] - dy * face[0]),
+          alto = Olhos.alturaDaMira(d);
+        certeiro = reto > 0 && lado < (Toque.ativo ? 0.45 + d * 0.03 : 0.42) && alto > -0.15 && alto < 2.1;
+      }
+      const sozinho = !gente && !olhos && arma.fogo && !mirou && d < 14;
+      if (!certeiro && !sozinho) return;
+      if (arma.fogo && !linhaLivre(player, z)) return;
+      const nota = d + (certeiro ? 0 : 8);
       if (nota < melhor) {
         melhor = nota;
         alvo = z;
       }
-    }
+    };
+    for (const z of infected) if (z.estado !== 'morto' && z.casa === casa) avaliar(z, false);
+    // fogo amigo: os outros jogadores também levam (dentro do carro, só de tiro)
+    for (const j of Mundo.jogadores())
+      if (!j.eu && j.casa === casa && (j.carro === null || arma.fogo)) avaliar(j, true);
     if (alvo) {
       const dx = alvo.x - player.x,
         dy = alvo.y - player.y,
         d = Math.hypot(dx, dy) || 1;
-      if (d > 0.2) face = [dx / d, dy / d];
-      Mundo.golpear(alvo, arma.dano, ...face);
+      if (d > 0.2 && !olhos) face = [dx / d, dy / d];
+      if (alvo.eu === false) Mundo.ferirJogador(alvo.id, arma.dano);
+      else Mundo.golpear(alvo, arma.dano, ...face);
+      marcarAcerto();
     }
     if (arma.fogo) {
       let d = alvo ? Math.hypot(alvo.x - player.x, alvo.y - player.y) : 0;
@@ -665,6 +682,13 @@ const Zumbis = (() => {
       }
     }
     return alvo;
+  }
+  /** A mira pisca quando o golpe acerta. */
+  function marcarAcerto() {
+    const m = document.getElementById('mira');
+    m.classList.add('acertou');
+    clearTimeout(acertoT);
+    acertoT = setTimeout(() => m.classList.remove('acertou'), 130);
   }
   const casaNoCaminho = (x, y) =>
     indoors
