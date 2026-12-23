@@ -879,6 +879,35 @@ async function testarCelular(URL) {
   await bate('#toqueTrocar');
   check('celular: troca de arma', await p.eval("Mochila.mao === 'bastao'"));
 
+  // na porta de uma casa: o dedo no botão tem que chegar no botão, não no direcional
+  await p.eval(`window.CASA = nearby([player.x - 60, player.y - 60, player.x + 60, player.y + 60]).find(o => o.type === 'house' && Mundo.entrada(o));
+    { const e = Mundo.entrada(CASA); [player.x, player.y] = [e.px, e.py]; } updateUI(); true`);
+  const cobertos = [];
+  for (const [w, h] of [
+    [667, 331],
+    [360, 640],
+    [390, 740],
+    [844, 390],
+    [780, 350],
+  ]) {
+    await tela(w, h);
+    await sleep(350);
+    const r =
+      await p.eval(`(() => { const l = [...document.querySelectorAll('.action .botao, header .botao, .controles button')].filter(b => b.offsetWidth), ruins = [];
+      if (document.querySelectorAll('.action .botao').length < 3) ruins.push('faltam ações');
+      for (const b of l) { const r = b.getBoundingClientRect(); for (const [i, j] of [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.15], [0.5, 0.85]])
+        if (!b.contains(document.elementFromPoint(r.x + r.width * i, r.y + r.height * j))) { ruins.push(b.textContent.trim() || b.id); break; } }
+      return ruins.join(', '); })()`);
+    if (r) cobertos.push(`${w}x${h}: ${r}`);
+    await p.shot(`celular-porta-${w}x${h}`);
+  }
+  check('celular: nada cobre os botões', !cobertos.length, cobertos.join(' | '));
+  await bate('.action .botao');
+  check('celular: toque em Entrar entra na casa', await p.waitFor('indoors === CASA', 3000));
+  await p.eval(
+    'indoors = room = null; { const e = Mundo.entrada(CASA); [player.x, player.y] = [e.px, e.py]; } true',
+  );
+
   // carro
   await p.eval(`window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado && c.m.a < 2.4);
     window.RUA = roads.filter(r => r.w > 7).map(r => { for (let i = 1; i < r.p.length; i++) { const a = r.p[i-1], b = r.p[i], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l > 90) return [a, b, l]; } }).find(Boolean);
@@ -911,6 +940,13 @@ async function testarCelular(URL) {
   await sleep(500);
   const curva = await p.eval(`C.dx * ${-reto[2]} + C.dy * ${reto[1]}`);
   check('celular: volante vira para a direita', curva > 0.02, curva.toFixed(3));
+  await poe(2, vx + 75, vy);
+  await sleep(300);
+  check(
+    'celular: volante gira 240 graus',
+    (await p.eval("getComputedStyle(document.getElementById('volante')).rotate")) === '240deg',
+  );
+  await p.shot('celular-volante');
   await tira(2);
   await tira(1);
   const vel = await p.eval('C.v');

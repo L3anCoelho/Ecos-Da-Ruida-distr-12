@@ -105,14 +105,15 @@ const Toque = (() => {
   });
 
   // volante: tocar de um lado vira para aquele lado; arrastar controla o quanto
-  const roda = q('volante');
+  const GIRO_VOLANTE = 240, // graus do desenho com a direção toda virada
+    roda = q('volante');
   segurar(q('toqueVolante'), (x, y, em) => {
     if (em) {
       const b = q('toqueVolante').getBoundingClientRect(),
         v = (x - b.left - b.width / 2) / (b.width * 0.4);
       vira = Math.max(-1, Math.min(1, Math.abs(v) < 0.08 ? 0 : v));
     } else vira = 0;
-    roda.style.rotate = vira * 100 + 'deg';
+    roda.style.rotate = vira * GIRO_VOLANTE + 'deg';
   });
   botaoDeSegurar('toqueAtacar', 'atacar');
   botaoDeSegurar('toqueAcelerar', 'acelerar');
