@@ -1,6 +1,6 @@
 // Zumbis do Várzea: tipos, inteligência artificial, animações e sprites próprios.
 // Carregado antes do jogo.js; usa as funções e o estado dele (player, blocked,
-// line, rect, bearing, health...) só no momento em que é chamado.
+// line, rect, paraMundo, health...) só no momento em que é chamado.
 // Unidades: metros e segundos, como no jogo.js.
 const Zumbis = (() => {
   'use strict';
@@ -134,6 +134,10 @@ const Zumbis = (() => {
       moving: false,
       speed: 0,
       travado: 0,
+      casa: null, // id da casa em que entrou (aí x e y são do cômodo)
+      cerco: 0, // há quanto tempo cerca uma porta
+      alvoId: null,
+      rede: null,
     });
   }
 
@@ -151,20 +155,37 @@ const Zumbis = (() => {
   const casaEm = (x, y) =>
     nearby([x - 0.3, y - 0.3, x + 0.3, y + 0.3]).some((o) => o.type === 'house' && inside(o.p, x, y));
 
-  function podeVer(z, d) {
-    if (indoors || !started) return false;
-    const T = TIPOS[z.tipo];
-    const alcance = T.visao * (light ? 1.4 : 1); // a lanterna chama atenção
+  // Os jogadores deste quadro (só você no offline; todos no online).
+  let gente = [];
+  /** Quem este zumbi persegue: o jogador mais perto (com preferência por quem ele já seguia). */
+  function alvoDe(z) {
+    let melhor = Infinity,
+      j = null;
+    for (const p of gente) {
+      const d = Math.hypot(p.x - z.x, p.y - z.y) - (p.id === z.alvoId ? 2 : 0) + (p.casa !== null ? 6 : 0);
+      if (d < melhor) {
+        melhor = d;
+        j = p;
+      }
+    }
+    return j;
+  }
+
+  function podeVer(z, d, j = Mundo.jogadores()[0]) {
+    if (j.casa !== null || !started) return false;
+    const T = TIPOS[z.tipo],
+      noite = Luz.escuro(); // no escuro enxergam menos, mas a luz chama atenção
+    const alcance = T.visao * (1 - noite * 0.35) * (j.luz || (j.carro !== null && noite > 0.4) ? 1.6 : 1);
     if (d > alcance) return false;
     if (d > 2.2) {
-      const ax = (player.x - z.x) / d,
-        ay = (player.y - z.y) / d;
+      const ax = (j.x - z.x) / d,
+        ay = (j.y - z.y) / d;
       if (ax * z.fx + ay * z.fy < 0.42) return false; // fora do cone de visão (~130°)
     }
     const passos = Math.ceil(d / 0.6);
     for (let i = 1; i < passos; i++) {
       const t = i / passos;
-      if (casaEm(z.x + (player.x - z.x) * t, z.y + (player.y - z.y) * t)) return false;
+      if (casaEm(z.x + (j.x - z.x) * t, z.y + (j.y - z.y) * t)) return false;
     }
     return true;
   }
@@ -238,16 +259,22 @@ const Zumbis = (() => {
 
   // ------------------------------------------------------------ atualização
   function atualizar(dt) {
+    gente = Mundo.jogadores();
     socoT = Math.max(0, socoT - dt);
     socoRec = Math.max(0, socoRec - dt);
     // barulho dos passos: correr chama atenção, andar quase nada
-    if (moving && started && !indoors) {
+    if (moving && started && !indoors && !Mundo.carro()) {
       passos -= dt;
       if (passos <= 0) {
         const corre = keys.has('shift');
         ruido(player.x, player.y, corre ? 7 : 2.2);
+        Mundo.barulho(player.x, player.y, corre ? 7 : 2.2);
         passos = corre ? 0.35 : 0.6;
       }
+    }
+    if (Mundo.papel === 'convidado') {
+      seguirRede(dt);
+      return;
     }
     const ativos = [];
     for (const z of infected) {
@@ -255,10 +282,16 @@ const Zumbis = (() => {
         z.deadT += dt;
         continue;
       }
-      const d = Math.hypot(player.x - z.x, player.y - z.y);
+      if (z.casa !== null) {
+        pensarDentro(z, dt);
+        continue;
+      }
+      const j = alvoDe(z);
+      if (!j) continue;
+      const d = Math.hypot(j.x - z.x, j.y - z.y);
       if (d > ATIVO) continue;
       ativos.push(z);
-      pensar(z, d, dt);
+      pensar(z, d, dt, j);
     }
     // separação: zumbis não se empilham
     for (let i = 0; i < ativos.length; i++) {
@@ -268,7 +301,7 @@ const Zumbis = (() => {
         const dx = b.x - a.x,
           dy = b.y - a.y,
           d = Math.hypot(dx, dy);
-        if (d > 0 && d < 0.55) {
+        if (d > 0 && d < 0.55 && a.casa === null && b.casa === null) {
           const push = (0.55 - d) * 0.5,
             ux = dx / d,
             uy = dy / d;
@@ -287,8 +320,9 @@ const Zumbis = (() => {
     ruidos.length = 0;
   }
 
-  function pensar(z, d, dt) {
-    const T = TIPOS[z.tipo];
+  function pensar(z, d, dt, j) {
+    const T = TIPOS[z.tipo],
+      alcance = T.alcance + (j.carro !== null ? 1.1 : 0);
     z.hurtT = Math.max(0, z.hurtT - dt);
     z.recarga = Math.max(0, z.recarga - dt);
     z.markT = Math.max(0, z.markT - dt);
@@ -300,12 +334,13 @@ const Zumbis = (() => {
     z.percep -= dt;
     if (z.percep <= 0) {
       z.percep = PERCEPCAO;
-      z.visto = podeVer(z, d);
+      z.visto = podeVer(z, d, j);
     }
     const caçando = z.estado === 'perseguir' || z.estado === 'atacar';
     if (z.visto) {
       if (!caçando) marcar(z, '!');
-      z.ultimo = { x: player.x, y: player.y };
+      z.ultimo = { x: j.x, y: j.y };
+      z.alvoId = j.id;
       z.perdido = 0;
       if (!caçando) z.estado = 'perseguir';
     } else if (!caçando) {
@@ -349,6 +384,12 @@ const Zumbis = (() => {
         }
         break;
       case 'perseguir': {
+        // a presa se trancou em casa: vai para a porta
+        if (j.casa !== null && j.id === z.alvoId) {
+          cercar(z, j, T, dt);
+          break;
+        }
+        z.cerco = 0;
         if (!z.visto) {
           z.perdido += dt;
           const chegou = mover(z, z.ultimo.x, z.ultimo.y, T.correr, dt);
@@ -360,32 +401,32 @@ const Zumbis = (() => {
           }
           break;
         }
-        if (d <= T.alcance) {
+        if (d <= alcance) {
           z.estado = 'atacar';
           z.atkT = 0;
           z.golpeou = false;
-          encarar(z, player.x, player.y);
+          encarar(z, j.x, j.y);
           break;
         }
-        mover(z, player.x, player.y, T.correr, dt);
+        mover(z, j.x, j.y, T.correr, dt);
         break;
       }
       case 'atacar':
-        encarar(z, player.x, player.y);
+        encarar(z, j.x, j.y);
         if (z.recarga > 0) {
-          if (d > T.alcance + 0.35) z.estado = 'perseguir';
+          if (d > alcance + 0.35) z.estado = 'perseguir';
           break;
         }
         z.atkT += dt;
         if (z.atkT >= 0.4 && !z.golpeou) {
           z.golpeou = true;
-          if (d <= T.alcance + 0.35 && !indoors) ferirJogador(z, T);
+          if (d <= alcance + 0.35 && j.casa === null) morder(z, j, T);
         }
         if (z.atkT >= 0.75) {
           z.recarga = T.recarga;
           z.atkT = 0;
           z.golpeou = false;
-          if (d > T.alcance + 0.35) z.estado = 'perseguir';
+          if (d > alcance + 0.35) z.estado = 'perseguir';
         }
         break;
       case 'procurar':
@@ -411,34 +452,214 @@ const Zumbis = (() => {
     }
   }
 
-  function ferirJogador(z, T) {
-    health -= T.dano;
+  /** Vai até a porta da casa do alvo; entra se estiver aberta, senão bate até ceder. */
+  function cercar(z, j, T, dt) {
+    const e = Mundo.entrada(houses[j.casa]);
+    if (!e) {
+      z.estado = 'procurar';
+      z.timer = 3;
+      return;
+    }
+    const d = Math.hypot(e.px - z.x, e.py - z.y);
+    if (d > 0.75) {
+      mover(z, e.px, e.py, T.correr, dt);
+      if (z.travado > 4) {
+        z.estado = 'procurar';
+        z.timer = 3;
+        z.travado = 0;
+      }
+      return;
+    }
+    encarar(z, e.x, e.y);
+    const p = Mundo.porta(j.casa);
+    if (p.aberta || p.quebrada) {
+      const q = Mundo.comodo(j.casa);
+      Object.assign(z, { casa: j.casa, x: q.w * 0.35, y: q.h - 0.5, cerco: 0, estado: 'perseguir' });
+      return;
+    }
+    z.cerco += dt;
+    // com a luz apagada eles desistem bem mais rápido
+    if (z.cerco > (p.luz ? 40 : 14)) {
+      z.cerco = 0;
+      z.estado = 'voltar';
+      marcar(z, '?');
+      return;
+    }
+    if (z.recarga <= 0) {
+      z.recarga = T.recarga + 0.4;
+      z.atkT = 0.45;
+      Mundo.machucarPorta(j.casa, T.dano * 0.7);
+    } else z.atkT = Math.max(0, z.atkT - dt);
+  }
+
+  /** Zumbi dentro de uma casa: caça quem estiver no cômodo ou sai pela porta. */
+  function pensarDentro(z, dt) {
+    const T = TIPOS[z.tipo],
+      q = Mundo.comodo(z.casa);
+    z.hurtT = Math.max(0, z.hurtT - dt);
+    z.recarga = Math.max(0, z.recarga - dt);
+    z.markT = Math.max(0, z.markT - dt);
+    if (z.moving) z.ph += dt * Math.max(1.6, z.speed * 3.2);
+    z.moving = false;
+    if (z.hurtT > 0) return;
+    let j = null,
+      d = Infinity;
+    for (const p of gente)
+      if (p.casa === z.casa) {
+        const k = Math.hypot(p.ix - z.x, p.iy - z.y);
+        if (k < d) {
+          d = k;
+          j = p;
+        }
+      }
+    const andar = (tx, ty, vel) => {
+      const base = Math.atan2(ty - z.y, tx - z.x);
+      for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
+        const a = base + off * z.manca,
+          x = z.x + Math.cos(a) * vel * dt,
+          y = z.y + Math.sin(a) * vel * dt;
+        if (roomBlocked(x, y, q)) continue;
+        Object.assign(z, { x, y, fx: Math.cos(a), fy: Math.sin(a), moving: true, speed: vel });
+        return;
+      }
+    };
+    if (!j) {
+      const e = Mundo.entrada(houses[z.casa]);
+      if (Math.hypot(q.w * 0.35 - z.x, q.h - 0.5 - z.y) > 0.5) andar(q.w * 0.35, q.h - 0.4, T.andar * 1.5);
+      else if (Mundo.porta(z.casa).aberta && e)
+        Object.assign(z, { casa: null, x: e.px, y: e.py, estado: 'procurar', timer: 3 });
+      return;
+    }
+    if (z.atkT > 0 || (d <= T.alcance && z.recarga <= 0)) {
+      z.estado = 'atacar';
+      z.fx = (j.ix - z.x) / (d || 1);
+      z.fy = (j.iy - z.y) / (d || 1);
+      z.atkT += dt;
+      if (z.atkT >= 0.4 && !z.golpeou) {
+        z.golpeou = true;
+        if (d <= T.alcance + 0.35) morder(z, j, T);
+      }
+      if (z.atkT >= 0.75)
+        Object.assign(z, { recarga: T.recarga, atkT: 0, golpeou: false, estado: 'perseguir' });
+    } else if (d > T.alcance * 0.8) andar(j.ix, j.iy, T.correr * 0.85);
+  }
+
+  function morder(z, j, T) {
+    if (j.carro !== null) {
+      // bate na lataria: machuca pouco quem está dentro
+      const c = Veiculos.lista[j.carro];
+      Som.tocar('pancada', c.x, c.y);
+      Mundo.machucar(j, T.dano * 0.3, z);
+    } else Mundo.machucar(j, T.dano, z);
+  }
+  /** O meu sobrevivente levou um golpe vindo de (x, y). */
+  function apanhar(dano, x, y) {
+    health -= Math.max(0, Math.min(60, dano));
     contact = 1;
+    Som.tocar('golpe');
+    if (Mundo.carro() || x === null || y === null) return;
     // empurrão leve para longe do zumbi
-    const dx = player.x - z.x,
-      dy = player.y - z.y,
+    const dx = player.x - x,
+      dy = player.y - y,
       d = Math.hypot(dx, dy) || 1;
+    if (d > 4) return;
     const nx = player.x + (dx / d) * 0.35,
       ny = player.y + (dy / d) * 0.35;
-    if (!blocked(nx, ny) && !onWater(nx, ny)) {
+    if (indoors ? !roomBlocked(nx, ny) : !blocked(nx, ny) && !onWater(nx, ny)) {
       player.x = nx;
       player.y = ny;
     }
   }
 
+  // ------------------------------------------------------------ online
+  // O host calcula os zumbis e manda; o convidado só suaviza e desenha.
+  const ESTADOS = ['parado', 'patrulha', 'alerta', 'perseguir', 'atacar', 'procurar', 'voltar', 'morto'];
+  const n2 = (v) => Math.round(v * 100) / 100;
+  function paraEnviar(todos = false) {
+    const out = [],
+      outros = gente.filter((p) => !p.eu);
+    for (const z of infected) {
+      if (
+        z.estado === 'morto'
+          ? !todos && z.deadT > 3
+          : !outros.some((p) => Math.abs(p.x - fora(z).x) < 75 && Math.abs(p.y - fora(z).y) < 75)
+      )
+        continue;
+      out.push([
+        z.n,
+        n2(z.x),
+        n2(z.y),
+        n2(z.fx),
+        n2(z.fy),
+        ESTADOS.indexOf(z.estado),
+        Math.round(z.vida),
+        z.casa ?? -1,
+        z.moving ? n2(z.speed) : 0,
+        z.markT > 0 ? (z.mark === '!' ? 2 : 1) : 0,
+      ]);
+    }
+    return out;
+  }
+  const fora = (z) => (z.casa !== null ? houses[z.casa] : z);
+  function receber(l) {
+    for (const m of l) {
+      const z = Array.isArray(m) && m.length >= 10 && m.every(Number.isFinite) && infected[m[0]];
+      if (!z || !ESTADOS[m[5]]) continue;
+      const casa = houses[m[7]] ? m[7] : null;
+      if (casa !== z.casa || Math.hypot(m[1] - z.x, m[2] - z.y) > 6) [z.x, z.y] = [m[1], m[2]];
+      z.casa = casa;
+      if (m[6] < z.vida && ESTADOS[m[5]] !== 'morto') z.hurtT = 0.32;
+      if (ESTADOS[m[5]] === 'morto' && z.estado !== 'morto') z.deadT = 0;
+      if (ESTADOS[m[5]] === 'atacar' && z.estado !== 'atacar') z.atkT = 0;
+      z.estado = ESTADOS[m[5]];
+      z.vida = m[6];
+      z.fx = m[3];
+      z.fy = m[4];
+      z.speed = m[8];
+      if (m[9]) {
+        z.mark = m[9] === 2 ? '!' : '?';
+        z.markT = 0.4;
+      }
+      z.rede = { x: m[1], y: m[2], t: 0 };
+    }
+  }
+  function seguirRede(dt) {
+    for (const z of infected) {
+      if (z.estado === 'morto') z.deadT += dt;
+      if (!z.rede) continue;
+      const r = z.rede;
+      r.t += dt;
+      const k = 1 - Math.exp(-dt * 9);
+      z.x += (r.x + z.fx * z.speed * Math.min(r.t, 0.2) - z.x) * k;
+      z.y += (r.y + z.fy * z.speed * Math.min(r.t, 0.2) - z.y) * k;
+      z.moving = z.speed > 0 && z.estado !== 'morto';
+      if (z.moving) z.ph += dt * Math.max(1.6, z.speed * 3.2);
+      z.hurtT = Math.max(0, z.hurtT - dt);
+      z.markT = Math.max(0, z.markT - dt);
+      z.atkT = z.estado === 'atacar' ? (z.atkT + dt) % 1.4 : 0;
+      z.depth = z.y;
+      if (r.t > 1.5) z.rede = null;
+    }
+  }
+
   // ------------------------------------------------------------ golpe do jogador
   function socar() {
-    if (socoRec > 0 || indoors || document.getElementById('panel').open) return;
+    if (socoRec > 0 || Mundo.carro() || document.getElementById('panel').open) return;
     socoT = 0.28;
     socoRec = 0.55;
     started = true;
-    ruido(player.x, player.y, 5);
-    const fx = face[0] * bearing,
-      fy = face[1] * bearing;
+    if (!indoors) {
+      ruido(player.x, player.y, 5);
+      Mundo.barulho(player.x, player.y, 5);
+    }
+    // direção do golpe no mapa (nos cômodos a vista é a diagonal, como no movimento)
+    const [fx, fy] = indoors
+      ? [(face[0] + face[1]) / Math.SQRT2, (face[1] - face[0]) / Math.SQRT2]
+      : paraMundo(...face);
     let alvo = null,
       melhor = 1.5;
     for (const z of infected) {
-      if (z.estado === 'morto') continue;
+      if (z.estado === 'morto' || z.casa !== (indoors ? indoors.id : null)) continue;
       const dx = z.x - player.x,
         dy = z.y - player.y,
         d = Math.hypot(dx, dy);
@@ -447,16 +668,23 @@ const Zumbis = (() => {
         alvo = z;
       }
     }
-    if (alvo) ferir(alvo, 15, fx, fy);
+    if (alvo) {
+      Mundo.golpear(alvo, 15, fx, fy);
+      Som.tocar('golpe');
+    } else if (!indoors) {
+      // sem zumbi na frente: dá para arrombar uma porta trancada
+      const casa = Mundo.portaPerto(player.x, player.y, 1.4);
+      if (casa && Mundo.porta(casa.id).trancada) Mundo.pedir({ k: 'porta', id: casa.id, op: 'golpe' });
+    }
     return alvo;
   }
 
-  function ferir(z, dano, fx, fy) {
+  function ferir(z, dano, fx, fy, autor = Mundo.meuId) {
     z.vida -= dano;
     z.hurtT = 0.32;
     const nx = z.x + fx * 0.55,
       ny = z.y + fy * 0.55;
-    if (livre(nx, ny)) {
+    if (z.casa === null ? livre(nx, ny) : !roomBlocked(nx, ny, Mundo.comodo(z.casa))) {
       z.x = nx;
       z.y = ny;
     }
@@ -468,8 +696,10 @@ const Zumbis = (() => {
       return;
     }
     if (z.estado !== 'atacar') {
+      const j = Mundo.jogadores().find((p) => p.id === autor) || player;
       z.estado = 'perseguir';
-      z.ultimo = { x: player.x, y: player.y };
+      z.alvoId = autor;
+      z.ultimo = { x: j.x, y: j.y };
       z.visto = true;
       z.percep = PERCEPCAO;
     }
@@ -478,8 +708,9 @@ const Zumbis = (() => {
   function estadoHUD() {
     let perto = false;
     for (const z of infected) {
-      if (z.estado === 'morto') continue;
-      const d = Math.hypot(player.x - z.x, player.y - z.y);
+      if (z.estado === 'morto' || z.casa !== null) continue;
+      const p = Mundo.lugar(),
+        d = Math.hypot(p.x - z.x, p.y - z.y);
       if (d > 35) continue;
       if (z.estado === 'perseguir' || z.estado === 'atacar') return 'Sendo perseguido';
       if (d < 12) perto = true;
@@ -558,8 +789,8 @@ const Zumbis = (() => {
         w,
       );
     };
-    const fx = (o.fx ?? 1) * bearing,
-      fy = (o.fy ?? 0) * bearing;
+    const fx = o.fx ?? 1, // já na vista atual (viewObject ou o cômodo giram a direção)
+      fy = o.fy ?? 0;
     const side = morto ? 1 : Math.abs(fx) > Math.abs(fy) * 1.15 ? Math.sign(fx) : 0;
     const back = !side && fy < 0;
     const H = T.altura,
@@ -726,6 +957,9 @@ const Zumbis = (() => {
     estadoHUD,
     desenhar,
     podeVer,
+    apanhar,
+    paraEnviar,
+    receber,
     get socoT() {
       return socoT;
     },

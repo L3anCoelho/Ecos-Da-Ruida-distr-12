@@ -1,7 +1,9 @@
 // Modo online do Várzea · Vila Itaim.
-// Contas e posições no Supabase (pelo servidor: npm start), outros
-// sobreviventes no mapa, chat de texto (Enter) e chat de voz WebRTC (V).
-// Carregado depois do jogo.js; usa o estado dele (player, face, bearing...).
+// Dois jeitos de entrar: sala direta entre navegadores (sala.js, sem conta) ou o
+// servidor com contas no Supabase (npm start). Nos dois: outros sobreviventes no
+// mapa, chat de texto (Enter) e chat de voz WebRTC (V). Quem está no comando (o host
+// da sala, ou o primeiro a entrar no servidor) calcula zumbis, portas e cargas.
+// Carregado depois do jogo.js; usa o estado dele (player, face, paraMundo...).
 (() => {
   'use strict';
   const PROTOCOL = 2;
@@ -121,16 +123,17 @@
   nameIn.value = saved.name || '';
 
   btn.onclick = () => {
-    if (connected) {
-      panel.hidden = !panel.hidden;
-      return;
-    }
+    if (connected) panel.hidden = !panel.hidden;
+    else Menu.abrir('online');
+  };
+  // login do servidor com contas (o menu mostra a opção quando ele está rodando)
+  function abrirConta() {
     keys.clear();
     if (location.protocol === 'file:')
       setStatus('Para jogar online, rode "npm start" na pasta do jogo e abra http://localhost:3000', true);
     dialog.showModal();
     nameIn.focus();
-  };
+  }
   cancel.onclick = () => dialog.close();
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -145,6 +148,7 @@
       localStorage.setItem('varzea.online', JSON.stringify({ name: nameIn.value.trim() }));
       setStatus('', false);
       dialog.close();
+      Menu.fechar();
     } catch (err) {
       setStatus(err.message, true);
     } finally {
@@ -161,19 +165,30 @@
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
   }
 
-  function connect(name, pass) {
+  /** "canal" é uma sala do sala.js; sem ele, usa o servidor com contas. */
+  function connect(name, pass, canal = null) {
     return new Promise((resolve, reject) => {
       let done = false;
-      const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-      ws = new WebSocket(url);
-      const timer = setTimeout(() => {
-        if (!done) {
-          done = true;
-          ws.close();
-          reject(new Error('Tempo esgotado. O servidor (npm start) está rodando?'));
-        }
-      }, 9000);
-      ws.onopen = () => send({ t: 'hello', v: PROTOCOL, name, pass });
+      ws = canal || new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      const timer = setTimeout(
+        () => {
+          if (!done) {
+            done = true;
+            ws.close();
+            reject(
+              new Error(
+                canal
+                  ? 'O host não respondeu. Tente de novo.'
+                  : 'Tempo esgotado. O servidor (npm start) está rodando?',
+              ),
+            );
+          }
+        },
+        canal ? 20000 : 9000,
+      );
+      const ola = () => send({ t: 'hello', v: PROTOCOL, name, pass, pers: meuPersonagem });
+      if (ws.readyState === 1) queueMicrotask(ola);
+      else ws.onopen = ola;
       ws.onmessage = (ev) => {
         let m;
         try {
@@ -216,9 +231,16 @@
 
   function welcome(m) {
     connected = true;
+    emSala = !!m.sala;
     myId = m.id;
     myName = m.name;
-    if (!indoors && !blocked(m.x, m.y) && !onWater(m.x, m.y)) {
+    lastSent = null;
+    Mundo.conectar(m.host === m.id ? 'host' : 'convidado', m.id, {
+      acao: (a) => send({ t: 'acao', a }),
+      mundo: (d, para) => send({ t: 'mundo', d, para }),
+      mov: (l) => send({ t: 'mov', l }),
+    });
+    if (Number.isFinite(m.x) && !indoors && !blocked(m.x, m.y) && !onWater(m.x, m.y)) {
       player.x = m.x;
       player.y = m.y;
       cx = m.x;
@@ -228,7 +250,13 @@
     for (const c of m.chat) addChat(c);
     addChat({
       system: true,
-      text: m.created ? `Conta criada. Bem-vindo, ${m.name}!` : `Bem-vindo de volta, ${m.name}.`,
+      text: m.sala
+        ? m.host === m.id
+          ? `Sala aberta, ${m.name}. Seus amigos já podem te achar em "Procurar".`
+          : `Você entrou no mapa de ${m.sala}.`
+        : m.created
+          ? `Conta criada. Bem-vindo, ${m.name}!`
+          : `Bem-vindo de volta, ${m.name}.`,
     });
     addChat({ system: true, text: 'Enter para conversar · V para falar (depois de entrar na voz).' });
     btn.classList.add('on');
@@ -236,11 +264,14 @@
     chat.hidden = false;
     panel.hidden = false;
     refreshList();
-    setInterval(() => send({ t: 'ping', c: performance.now() }), 3000);
+    clearInterval(pingT);
+    pingT = setInterval(() => send({ t: 'ping', c: performance.now() }), 3000);
   }
 
   function disconnected() {
     connected = false;
+    clearInterval(pingT);
+    Mundo.conectar('offline', 1);
     for (const id of [...remotes.keys()]) {
       hangup(id);
       remotes.delete(id);
@@ -250,17 +281,47 @@
     netEl.classList.add('bad');
     btn.classList.remove('on');
     btn.textContent = 'ONLINE';
-    addChat({ system: true, text: 'Conexão perdida. Recarregue a página para voltar ao online.' });
+    addChat({
+      system: true,
+      text: saindo
+        ? 'Você saiu do online. O jogo continua offline.'
+        : emSala
+          ? 'A sala caiu ou o host saiu. O jogo continua offline.'
+          : 'Conexão perdida. O jogo continua offline.',
+    });
+    saindo = false;
     refreshList();
   }
+  let pingT = null,
+    emSala = false,
+    saindo = false;
+  function sair() {
+    if (!ws) return;
+    saindo = connected;
+    ws.close();
+  }
+
+  // Campos extras de cada sobrevivente (personagem, casa, carro, lanterna, carga).
+  const extras = (s) => ({
+    pers: typeof s.pers === 'string' ? s.pers : 'sobrevivente',
+    casa: houses[s.casa] ? s.casa : null,
+    ix: Number(s.ix) || 0,
+    iy: Number(s.iy) || 0,
+    carro: Veiculos.lista[s.carro] ? s.carro : null,
+    luz: !!s.luz,
+    golpe: !!s.golpe,
+  });
 
   function addRemote(p) {
     remotes.set(p.id, {
+      ...extras(p),
       id: p.id,
       name: p.name,
       color: p.color,
       rx: p.x,
       ry: p.y,
+      sx: Number(p.ix) || 0, // posição suavizada dentro do cômodo
+      sy: Number(p.iy) || 0,
       fx: p.fx ?? 0,
       fy: p.fy ?? 1,
       anim: p.anim || 'idle',
@@ -292,13 +353,33 @@
       case 'leave':
         hangup(m.id);
         remotes.delete(m.id);
+        Mundo.saiu(m.id);
         refreshList();
+        break;
+      case 'host': // quem mandava saiu: outro assume
+        Mundo.mudarPapel(m.id === myId ? 'host' : 'convidado');
+        break;
+      case 'acao': // só o host recebe
+        if (Mundo.papel === 'host') Mundo.executar(m.de, m.a);
+        break;
+      case 'estado': // alguém entrou e precisa do mundo como está agora
+        if (Mundo.papel === 'host') send({ t: 'mundo', d: Mundo.estado(), para: m.id });
+        break;
+      case 'mundo':
+        Mundo.aplicar(m.d);
+        break;
+      case 'mov':
+        if (Array.isArray(m.l)) Veiculos.receberMov(m.l);
         break;
       case 'snap':
         for (const s of m.players) {
           const r = remotes.get(s.id);
           if (r) {
-            r.buf.push({ t: performance.now(), ...s });
+            const casa = r.casa,
+              carro = r.carro;
+            Object.assign(r, extras(s));
+            r.buf.push({ ...s, t: performance.now() });
+            if (casa !== r.casa || carro !== r.carro) refreshList();
             if (r.buf.length > 30) r.buf.shift();
           }
         }
@@ -358,31 +439,30 @@
   // envia a posição do sobrevivente (metros do bairro.js)
   setInterval(() => {
     if (!connected) return;
-    const p = indoors ? outside : player;
+    const p = Mundo.lugar(),
+      carro = Mundo.carro();
     if (!p) return;
-    if (!indoors && (face[0] || face[1])) {
-      lastFx = face[0] * bearing;
-      lastFy = face[1] * bearing;
-    }
+    if (face[0] || face[1])
+      [lastFx, lastFy] = indoors
+        ? [(face[0] + face[1]) / Math.SQRT2, (face[1] - face[0]) / Math.SQRT2]
+        : paraMundo(...face);
     const st = {
       t: 'state',
       x: Math.round(p.x * 100) / 100,
       y: Math.round(p.y * 100) / 100,
       fx: Math.round(lastFx * 100) / 100,
       fy: Math.round(lastFy * 100) / 100,
-      anim: moving && !indoors ? (keys.has('shift') ? 'run' : 'walk') : 'idle',
+      anim: moving ? (keys.has('shift') ? 'run' : 'walk') : 'idle',
       inside: !!indoors,
+      pers: meuPersonagem,
+      casa: indoors ? indoors.id : null,
+      ix: indoors ? Math.round(player.x * 100) / 100 : 0,
+      iy: indoors ? Math.round(player.y * 100) / 100 : 0,
+      carro: carro ? carro.i : null,
+      luz: light,
+      golpe: Zumbis.socoT > 0,
     };
-    const l = lastSent;
-    if (
-      !l ||
-      l.x !== st.x ||
-      l.y !== st.y ||
-      l.fx !== st.fx ||
-      l.fy !== st.fy ||
-      l.anim !== st.anim ||
-      l.inside !== st.inside
-    ) {
+    if (!lastSent || Object.keys(st).some((k) => st[k] !== lastSent[k])) {
       send(st);
       lastSent = st;
     }
@@ -413,6 +493,14 @@
       r.fy = s.fy ?? r.fy;
       r.anim = s.anim;
       r.inside = !!s.inside;
+      if (r.carro !== null) {
+        const c = Veiculos.lista[r.carro];
+        r.rx = c.x;
+        r.ry = c.y;
+      }
+      r.sx += (r.ix - r.sx) * Math.min(1, dt * 12) || 0;
+      r.sy += (r.iy - r.sy) * Math.min(1, dt * 12) || 0;
+      if (Math.hypot(r.ix - r.sx, r.iy - r.sy) > 3) [r.sx, r.sy] = [r.ix, r.iy];
       if (r.anim !== 'idle') r.ph += dt * (r.anim === 'run' ? 5.6 : 3.1) * 4;
     }
     voiceTick(dt);
@@ -421,16 +509,21 @@
   requestAnimationFrame(tick);
 
   // ------------------------------------------------- integração com o jogo.js
-  window.onlineActors = () => {
+  // Sem argumento: quem está na rua. Com o id de uma casa: quem está naquele cômodo.
+  window.onlineActors = (casa = null) => {
     const out = [];
     for (const r of remotes.values()) {
-      if (r.inside) continue;
+      if (r.casa !== casa || (r.inside && casa === null) || r.carro !== null) continue;
       out.push({
         type: 'other',
         id: r.id,
         color: r.color,
-        x: r.rx,
-        y: r.ry,
+        pers: r.pers,
+        mao: Mundo.maos.get(r.id),
+        luz: r.luz,
+        golpe: r.golpe,
+        x: casa === null ? r.rx : r.sx,
+        y: casa === null ? r.ry : r.sy,
         fx: r.fx,
         fy: r.fy,
         dx: 0,
@@ -443,6 +536,23 @@
     }
     return out;
   };
+
+  // Para os zumbis e as luzes: onde está cada um dos outros.
+  window.onlineJogadores = () =>
+    [...remotes.values()].map((r) => ({
+      id: r.id,
+      eu: false,
+      x: r.rx,
+      y: r.ry,
+      fx: r.fx,
+      fy: r.fy,
+      casa: r.casa,
+      ix: r.sx,
+      iy: r.sy,
+      carro: r.carro,
+      corre: r.anim === 'run',
+      luz: r.luz,
+    }));
 
   function wrap(text, max) {
     const words = String(text).split(/\s+/),
@@ -488,29 +598,48 @@
     lines.forEach((l, i) => g.fillText(l, Math.round(X), y + 8 + i * 10));
   }
 
-  window.onlineDraw = (g, ox, oy, s) => {
+  // "sc" converte a posição no mapa (ou no cômodo "casa") para pixels da tela.
+  window.onlineDraw = (g, sc, s, casa) => {
     if (!connected) return;
-    const now = performance.now();
-    const sc = (x, y) => {
-      const vx = bearing === 1 ? x : -x,
-        vy = bearing === 1 ? y : -y;
-      return [ox + vx * s, oy + vy * Y * s];
-    };
+    const now = performance.now(),
+      k = 1.5 / Graficos.v.escala; // letras do mesmo tamanho em qualquer resolução
     g.save();
+    g.setTransform(k, 0, 0, k, 0, 0);
     g.font = 'bold 8px Consolas, monospace';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    const nome = (x, y, alto, n, meu, v, fala, balao) => {
+      const [X, Yp] = sc(x, y),
+        topo = (Yp - alto * s) / k;
+      tag(g, X / k, topo, n, meu, v, fala);
+      bubble(g, X / k, topo - 6, balao, now);
+    };
     for (const r of remotes.values()) {
-      if (r.inside) continue;
-      const [X, Yp] = sc(r.rx, r.ry);
-      tag(g, X, Yp - 2.3 * s, r.name, false, r.voice, r.speaking);
-      bubble(g, X, Yp - 2.3 * s - 6, r.bubble, now);
+      if (r.casa !== casa) continue;
+      const banco = r.carro === null ? 0 : Veiculos.lista[r.carro].ocup[1] === r.id ? 0.55 : 0;
+      nome(
+        casa === null ? r.rx : r.sx,
+        casa === null ? r.ry : r.sy,
+        2.4 + banco,
+        r.name,
+        false,
+        r.voice,
+        r.speaking,
+        r.bubble,
+      );
     }
-    if (!indoors) {
-      const [X, Yp] = sc(player.x, player.y);
-      tag(g, X, Yp - 2.3 * s, myName, true, voice.enabled, voice.speaking);
-      bubble(g, X, Yp - 2.3 * s - 6, myBubble, now);
-    }
+    const c = Mundo.carro(),
+      p = casa === null && c ? c : player;
+    nome(
+      p.x,
+      p.y,
+      2.4 + (c && c.ocup[1] === myId ? 0.55 : 0),
+      myName,
+      true,
+      voice.enabled,
+      voice.speaking,
+      myBubble,
+    );
     g.restore();
   };
 
@@ -560,7 +689,7 @@
 
   addEventListener('keydown', (e) => {
     if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-    if (dialog.open || document.getElementById('panel').open) return;
+    if (dialog.open || Menu.aberto() || document.getElementById('panel').open) return;
     if ((e.key === 'Enter' || e.key.toLowerCase() === 't') && connected) {
       e.preventDefault();
       openChat();
@@ -581,7 +710,9 @@
       list.append(meLi);
     }
     for (const r of remotes.values()) {
-      const li = h('li', { text: r.name + (r.inside ? ' · em abrigo' : '') });
+      const li = h('li', {
+        text: r.name + (r.inside ? ' · em abrigo' : r.carro !== null ? ' · no carro' : ''),
+      });
       if (r.voice) li.classList.add('voice');
       if (r.speaking) li.classList.add('speaking');
       list.append(li);
@@ -714,7 +845,7 @@
   }
   function voiceTick(dt) {
     if (!voice.enabled) return;
-    const me = indoors ? outside : player;
+    const me = Mundo.lugar();
     for (const [id, peer] of voice.peers) {
       const r = remotes.get(id);
       let v = 1;
@@ -789,5 +920,11 @@
       return chatOpen;
     },
     openChat,
+    abrirConta,
+    entrar: connect,
+    sair,
+    get emSala() {
+      return emSala;
+    },
   };
 })();

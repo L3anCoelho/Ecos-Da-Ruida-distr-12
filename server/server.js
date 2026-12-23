@@ -18,6 +18,7 @@ const WORLD_ID = 'vila-itaim-original';
 const BOUNDS = [-838, -864, 841, 791];
 const SPAWN = { x: 244.8, y: -74.8 }; // Paróquia São José Operário (tours[0] do jogo)
 const RUN_SPEED = 5.6; // m/s (Shift no jogo.js)
+const CAR_SPEED = 38; // m/s, limite para quem está num carro (veiculos.js)
 const PLAYER_COLORS = 8;
 const NET = {
   protocol: 2,
@@ -62,6 +63,16 @@ const PUBLIC = [
   'zumbis.js',
   'online.js',
   'online.css',
+  'graficos.js',
+  'personagens.js',
+  'personagens',
+  'som.js',
+  'veiculos.js',
+  'mundo.js',
+  'luz.js',
+  'sala.js',
+  'menu.js',
+  'lib',
 ];
 
 function serveStatic(req, res) {
@@ -131,7 +142,13 @@ class Hub {
       anim: c.anim,
       inside: c.inside,
       voice: c.voice,
+      ...c.extra,
     };
+  }
+
+  /** Quem manda no mundo (zumbis, portas, cargas): o que está conectado há mais tempo. */
+  host() {
+    return this.clients.values().next().value || null;
   }
 
   send(c, msg) {
@@ -198,15 +215,17 @@ class Hub {
       voice: false,
       lastMoveAt: Date.now(),
       lastChatAt: 0,
-      msgBudget: 60,
+      msgBudget: 90,
       dirty: true,
       token: auth.token, // token da sessão no banco (só o servidor conhece)
     };
     meta.client = c;
     this.clients.set(c.id, c);
 
+    c.extra = { pers: String(msg.pers || '').slice(0, 20) };
     this.send(c, {
       t: 'welcome',
+      host: this.host().id,
       id: c.id,
       name: c.name,
       color: c.color,
@@ -221,6 +240,7 @@ class Hub {
     });
     this.broadcast({ t: 'join', player: this.publicInfo(c) }, c);
     this.system(`${c.name} entrou no bairro.`);
+    if (this.host() !== c) this.send(this.host(), { t: 'estado', id: c.id });
     console.log(`[online] ${c.name} entrou (${this.clients.size} conectados)`);
   }
 
@@ -246,6 +266,18 @@ class Hub {
       case 'speaking':
         c.speaking = !!msg.on;
         return this.broadcast({ t: 'speaking', id: c.id, on: c.speaking }, c);
+      // Mundo compartilhado: o servidor só repassa; quem calcula é o host.
+      case 'acao':
+        return this.send(this.host(), { t: 'acao', de: c.id, a: msg.a });
+      case 'mov':
+        if (!Array.isArray(msg.l) || msg.l.length > 40) return undefined;
+        return this.broadcast({ t: 'mov', l: msg.l }, c);
+      case 'mundo': {
+        if (this.host() !== c) return undefined;
+        const alvo = msg.para ? this.clients.get(Number(msg.para)) : null;
+        if (msg.para) return alvo && this.send(alvo, { t: 'mundo', d: msg.d });
+        return this.broadcast({ t: 'mundo', d: msg.d }, c);
+      }
       case 'ping':
         return this.send(c, { t: 'pong', c: msg.c });
       default:
@@ -259,7 +291,12 @@ class Hub {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const now = Date.now();
     const dt = Math.min(1, (now - c.lastMoveAt) / 1000);
-    const maxStep = RUN_SPEED * Math.max(dt, 1 / NET.sendRate) * 1.6 + 1.5; // metros, com folga para lag
+    const carro = Number.isInteger(msg.carro) ? msg.carro : null;
+    const maxStep =
+      (carro !== null || c.extra?.carro != null ? CAR_SPEED : RUN_SPEED) *
+        Math.max(dt, 1 / NET.sendRate) *
+        1.6 +
+      1.5; // metros, com folga para lag
     const dist = Math.hypot(x - c.x, y - c.y);
     c.lastMoveAt = now;
     if (dist > maxStep) {
@@ -277,6 +314,16 @@ class Hub {
     }
     c.inside = !!msg.inside;
     c.anim = ['idle', 'walk', 'run'].includes(msg.anim) ? msg.anim : 'idle';
+    const medida = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(40, v)) : 0);
+    c.extra = {
+      pers: String(msg.pers || '').slice(0, 20),
+      casa: Number.isInteger(msg.casa) ? msg.casa : null,
+      ix: medida(msg.ix),
+      iy: medida(msg.iy),
+      carro,
+      luz: !!msg.luz,
+      golpe: !!msg.golpe,
+    };
     c.dirty = true;
   }
 
@@ -327,11 +374,12 @@ class Hub {
         fy: c.fy,
         anim: c.anim,
         inside: c.inside,
+        ...c.extra,
       });
     }
     if (players.length) this.broadcast({ t: 'snap', at: Date.now(), players });
-    // Orçamento anti-flood: ~60 mensagens/s por cliente.
-    for (const c of this.clients.values()) c.msgBudget = Math.min(90, c.msgBudget + 60 / NET.tickRate);
+    // Orçamento anti-flood: ~90 mensagens/s por cliente.
+    for (const c of this.clients.values()) c.msgBudget = Math.min(180, c.msgBudget + 90 / NET.tickRate);
   }
 
   persist(c) {
@@ -342,7 +390,9 @@ class Hub {
 
   remove(c) {
     if (this.clients.get(c.id) !== c) return;
+    const mandava = this.host() === c;
     this.clients.delete(c.id);
+    if (mandava && this.host()) this.broadcast({ t: 'host', id: this.host().id });
     this.persist(c)
       .then(() => db.endSession(c.token))
       .catch(() => {});
@@ -354,7 +404,7 @@ class Hub {
 }
 
 const hub = new Hub();
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const meta = { client: null };

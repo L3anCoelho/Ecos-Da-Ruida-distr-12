@@ -1,7 +1,9 @@
 // Teste do jogo (index.html + jogo.js + online.js) no Chrome/Edge headless.
 // Verifica: carrega sem erros, o sobrevivente anda e corre, o modo online
-// conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC.
-// Uso: npm run test:browser   (usa banco em memória; não grava no Supabase)
+// conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
+// gráficos, portas, carros, guincho e carga; e uma sala host + convidado (PeerJS local).
+// Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
+//      npm run test:browser -- base    (só uma parte: base, mundo ou sala)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,6 +43,8 @@ const server = spawn(process.execPath, ['server/server.js'], {
   env: { ...process.env, PORT: String(PORT), DB: 'memory' },
   stdio: 'ignore',
 });
+const PARTE = process.argv[2] || 'tudo';
+const faz = (parte) => PARTE === 'tudo' || PARTE === parte;
 const chrome = spawn(
   BROWSER,
   [
@@ -153,24 +157,7 @@ async function newPage() {
   return p;
 }
 
-try {
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch(`http://127.0.0.1:${DBG}/json/version`);
-      break;
-    } catch {
-      await sleep(200);
-    }
-  }
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) break;
-    } catch {
-      await sleep(150);
-    }
-  }
-  const URL = `http://localhost:${PORT}/`;
-
+async function testarBase(URL) {
   const p = await newPage();
   await p.send('Page.navigate', { url: URL });
   check(
@@ -250,11 +237,11 @@ try {
   // golpes até matar um comum (60 de vida, 15 por golpe)
   await p.eval(isolar);
   const zg = await p.eval(
-    "(()=>{const z=infected.find(q=>q.estado!=='morto'&&q.tipo==='comum'&&Math.hypot(q.x-player.x,q.y-player.y)>20);face[0]=1;face[1]=0;const x=player.x+.9*bearing,y=player.y;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,vida:60,recarga:9,hurtT:0});return z.id})()",
+    "(()=>{const z=infected.find(q=>q.estado!=='morto'&&q.tipo==='comum'&&Math.hypot(q.x-player.x,q.y-player.y)>20);face[0]=1;face[1]=0;const [ax,ay]=paraMundo(.9,0),x=player.x+ax,y=player.y+ay;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,vida:60,recarga:9,hurtT:0});return z.id})()",
   );
   for (let i = 0; i < 5; i++) {
     await p.eval(
-      `(()=>{const z=infected.find(q=>q.id===${zg});if(z.estado!=='morto'){z.x=player.x+.9*bearing;z.y=player.y;z.recarga=9}return true})()`,
+      `(()=>{const z=infected.find(q=>q.id===${zg});if(z.estado!=='morto'){const [ax,ay]=paraMundo(.9,0);z.x=player.x+ax;z.y=player.y+ay;z.recarga=9}return true})()`,
     );
     await p.key(' ', 'keyDown');
     await sleep(40);
@@ -285,7 +272,7 @@ try {
   // retrato dos três tipos + um corpo
   await p.eval(isolar);
   await p.eval(
-    `(()=>{zoom=15;health=100;const ids=[];for(const t of ['comum','corredor','resistente']){const z=infected.find(q=>q.estado!=='morto'&&q.tipo===t&&Math.hypot(q.x-player.x,q.y-player.y)>20);const k=ids.length;const x=player.x+(k-1)*1.6,y=player.y+2.2;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,fx:0,fy:-1});ids.push(z.id)}const m=infected.find(q=>q.id===${zg});m.x=player.x-1.8;m.y=player.y-1;return true})()`,
+    `(()=>{zoom=zoomAlvo=30;health=100;const ids=[];for(const t of ['comum','corredor','resistente']){const z=infected.find(q=>q.estado!=='morto'&&q.tipo===t&&Math.hypot(q.x-player.x,q.y-player.y)>20);const k=ids.length;const x=player.x+(k-1)*1.6,y=player.y+2.2;Object.assign(z,{x,y,ox:x,oy:y,estado:'parado',timer:99,fx:0,fy:-1});ids.push(z.id)}const m=infected.find(q=>q.id===${zg});m.x=player.x-1.8;m.y=player.y-1;return true})()`,
   );
   await sleep(600);
   await p.shot('01b-zumbis');
@@ -353,6 +340,317 @@ try {
     a.errors.length === 0 && b.errors.length === 0,
     [...a.errors, ...b.errors].slice(0, 3).join(' | '),
   );
+}
+
+// ---------------------------------------------------- câmera, portas e carros
+async function testarMundo(URL) {
+  const p = await newPage();
+  await p.send('Page.navigate', { url: URL });
+  await p.waitFor("typeof Menu !== 'undefined' && document.getElementById('street').textContent.length > 3");
+  await p.eval("for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 12; true");
+  const roda = (deltaY) =>
+    p.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 400, deltaX: 0, deltaY });
+  const z0 = await p.eval('zoom');
+  for (let i = 0; i < 4; i++) await roda(-100);
+  await sleep(700);
+  const z1 = await p.eval('zoom');
+  for (let i = 0; i < 9; i++) await roda(100);
+  await sleep(700);
+  const z2 = await p.eval('zoom');
+  check(
+    'roda do mouse aproxima e afasta',
+    z1 > z0 * 1.2 && z2 < z0,
+    [z0, z1, z2].map(Math.round).join(' > '),
+  );
+  await p.eval('zoomAlvo = 26; true');
+  check(
+    'gráficos mudam a resolução',
+    await p.eval(
+      "(()=>{Graficos.mudar({nivel:'baixa'});const a=screenCanvas.width;Graficos.mudar({nivel:'ultra'});const b=screenCanvas.width;Graficos.mudar({nivel:'media'});return a<b})()",
+    ),
+  );
+  check(
+    'câmera gira nas quatro posições e volta',
+    await p.eval(
+      '[0,1,2,3].every(n=>{giro=n;const [x,y]=paraMundo(...vista(3,-7));return x===3&&y===-7})&&(girarCamera(2),true)',
+    ),
+  );
+
+  // casa: entra, tranca, zumbi bate até arrombar
+  await p.eval(`window.CASA = nearby([player.x-40,player.y-40,player.x+40,player.y+40])
+    .filter(o => o.type === 'house' && Mundo.entrada(o)).sort((a,b) => a.id - b.id)[0];
+    { const e = Mundo.entrada(CASA); player.x = e.px; player.y = e.py; } updateUI(); true`);
+  await p.hold(['e'], 60);
+  check('E entra na casa pela porta', await p.eval('indoors === CASA'));
+  await p.hold(['x'], 60);
+  check('X tranca a porta', await p.eval('Mundo.porta(CASA.id).trancada'));
+  await p.hold(['e'], 60);
+  check('porta trancada não deixa sair', await p.eval('indoors === CASA'));
+  await p.eval(`window.ZP = infected.find(z => z.tipo === 'comum'); { const e = Mundo.entrada(CASA);
+    Object.assign(ZP, { estado: 'perseguir', alvoId: 1, x: e.px + e.nx, y: e.py + e.ny, casa: null, vida: 60, recarga: 0, hurtT: 0, travado: 0, cerco: 0 }); }
+    started = true; true`);
+  const bateu = await p.waitFor('Mundo.porta(CASA.id).vida < 100', 8000);
+  check('zumbi bate na porta trancada', bateu, 'porta em ' + (await p.eval('Mundo.porta(CASA.id).vida')));
+  await p.eval('Mundo.machucarPorta(CASA.id, 500); health = 100; true');
+  const entrou = await p.waitFor('ZP.casa === CASA.id', 6000);
+  check('porta arrebentada: zumbi entra na casa', entrou);
+  check('zumbi ataca dentro da casa', await p.waitFor('health < 100', 12000));
+  await p.shot('03-casa');
+  await p.eval("ZP.estado = 'morto'; ZP.casa = null; health = 100; true");
+  await p.hold(['e'], 60);
+  check('E sai da casa', await p.eval('indoors === null'));
+
+  // carro: dirigir, virar, bater, engatar carroça, guinchar e levar carga
+  await p.eval(`window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado);
+    window.RUA = (() => { let m = null, l = 0; for (const r of roads) if (r.w >= 10) for (let i = 1; i < r.p.length; i++) {
+      const [a, b] = [r.p[i-1], r.p[i]], d = Math.hypot(b[0]-a[0], b[1]-a[1]); const miolo = (q) => q[0] > bounds[0]+60 && q[0] < bounds[2]-60 && q[1] > bounds[1]+60 && q[1] < bounds[3]-60;
+      if (d > l && miolo(a) && miolo(b)) { l = d; m = [a, b, d]; } } return m; })();
+    window.pista = (c, t) => { const [a, b, d] = RUA; c.dx = (b[0]-a[0])/d; c.dy = (b[1]-a[1])/d; c.x = a[0]+c.dx*t; c.y = a[1]+c.dy*t; c.v = c.lat = c.giro = 0; realocar(c); };
+    for (const o of nearby(box([RUA[0], RUA[1]]))) if (o.type === 'car' || o.type === 'carroca') { o.x = 5000; realocar(o); }
+    pista(C, 8); [player.x, player.y] = Veiculos.noMundo(C, 0, 1.7); updateUI(); true`);
+  await p.hold(['e'], 60);
+  check('E entra no carro como motorista', await p.eval('Mundo.carro() === C && C.ocup[0] === 1'));
+  await p.key('w', 'keyDown');
+  await sleep(2500);
+  await p.key('w', 'keyUp');
+  const v = await p.eval('C.v');
+  check('W acelera o carro', v > 5, `${(v * 3.6).toFixed(0)} km/h`);
+  await p.key(' ', 'keyDown');
+  const parou = await p.waitFor('Math.abs(C.v) < 0.3', 8000);
+  await p.key(' ', 'keyUp');
+  check('freio de mão para o carro', parou);
+  await p.eval(
+    `window.K = Veiculos.lista.find(c => c.type === 'carroca'); pista(C, 20); pista(K, 15.4); updateUI(); true`,
+  );
+  await p.hold(['g'], 60);
+  check('G engata a carroça', await p.eval('C.reboque === K.i && K.puxadoPor === C.i'));
+  await p.key('w', 'keyDown');
+  await sleep(2000);
+  await p.key('w', 'keyUp');
+  check(
+    'carroça anda atrás do carro',
+    await p.eval(
+      '(()=>{const [x,y]=Veiculos.engateDe(C);const d=Math.hypot(K.x-x,K.y-y);return d>2&&d<3&&C.v>2.5})()',
+    ),
+  );
+  await p.shot('04-carroca');
+  await p.eval('C.v = 0; true');
+  await sleep(150);
+  await p.hold(['g'], 60);
+  check('G solta a carroça', await p.eval('C.reboque === null'));
+  await p.eval(
+    `window.Q = Veiculos.lista.find(c => c.type === 'car' && c.quebrado); K.x = 5000; realocar(K); pista(C, 20); pista(Q, 14.6); updateUI(); true`,
+  );
+  await p.hold(['g'], 60);
+  await p.key('w', 'keyDown');
+  await sleep(1800);
+  await p.key('w', 'keyUp');
+  check('guincha um carro quebrado', await p.eval('C.reboque === Q.i && Q.v > 1'));
+  await p.eval('C.v = 0; true');
+  await p.hold(['e'], 60);
+  check('E desce do carro num lugar livre', await p.eval('!Mundo.carro() && !blocked(player.x, player.y)'));
+  await p.eval(`pista(K, 40); [player.x, player.y] = Veiculos.noMundo(K, 0, 1.6);
+    { const o = Mundo.cargas[0]; o.on = true; o.x = player.x; o.y = player.y; } updateUI(); true`);
+  await p.hold(['q'], 60);
+  const mao = await p.eval('Mundo.maos.get(1)');
+  await p.hold(['q'], 60);
+  check(
+    'Q pega a carga e põe na carroça',
+    !!mao && (await p.eval('K.carga.length === 1 && !Mundo.maos.has(1)')),
+    mao,
+  );
+  // batida numa casa: o carro não atravessa a parede
+  const dentro =
+    await p.eval(`(() => { const h = CASA, e = Mundo.entrada(h); Object.assign(C, { reboque: null, x: e.px + e.nx * 3, y: e.py + e.ny * 3, dx: -e.nx, dy: -e.ny, v: 12, lat: 0, giro: 0 });
+    Q.puxadoPor = null; realocar(C); const vida = C.vida; for (let i = 0; i < 90; i++) Veiculos.simular(C, { acelera: 1, vira: 0 }, 1/60);
+    return [inside(h.p, C.x, C.y), vida - C.vida]; })()`);
+  check(
+    'batida na parede para o carro e estraga o motor',
+    !dentro[0] && dentro[1] > 0,
+    `dano ${dentro[1].toFixed(0)}`,
+  );
+  await p.eval('Mundo.hora = 22; light = true; true');
+  await sleep(900);
+  await p.shot('05-noite');
+  check('sem erros no console (mundo)', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
+}
+
+// ------------------------------------------- sala direta: host e convidado
+async function testarSala(URL) {
+  let PeerServer;
+  try {
+    ({ PeerServer } = await import('peer'));
+  } catch {
+    console.log('PULADO sala (rode "npm install" para ter o pacote peer)');
+    return;
+  }
+  const porta = PORT + 1000;
+  const encontro = PeerServer({ port: porta, path: '/', host: '0.0.0.0' });
+  const base = URL.replace('?direto=1', `?peer=localhost:${porta}`);
+  const a = await newPage(),
+    b = await newPage();
+  for (const [pg, nome, pers] of [
+    [a, 'Xavier', 0],
+    [b, 'Leandro', 2],
+  ]) {
+    await pg.send('Page.navigate', { url: base });
+    await pg.waitFor("typeof Menu !== 'undefined' && Menu.aberto()");
+    await pg.eval(
+      `document.getElementById('apelido').value='${nome}';document.querySelectorAll('.carta')[${pers}].click();document.querySelector('#pag-inicio [data-pag=online]').click();true`,
+    );
+  }
+  await b.eval("document.querySelector('[data-pag=procurar]').click();true");
+  check(
+    'procurar sem ninguém avisa que não há sala',
+    await b.waitFor("/Ninguém/.test(document.getElementById('menuAviso').textContent)", 15000),
+  );
+  await a.eval("document.getElementById('serHost').click();true");
+  check('ser host abre a sala', await a.waitFor("Mundo.papel === 'host' && !Menu.aberto()", 15000));
+  await a.eval(`for (const z of infected) if (Math.hypot(z.x-player.x, z.y-player.y) < 60) z.estado = 'morto', z.deadT = 0;
+    window.CASA = nearby([player.x-40,player.y-40,player.x+40,player.y+40]).filter(o => o.type === 'house' && Mundo.entrada(o)).sort((p,q) => p.id - q.id)[0];
+    Mundo.pedir({ k: 'porta', id: CASA.id, op: 'luz' }); Mundo.pedir({ k: 'porta', id: CASA.id, op: 'trancar' }); true`);
+  await b.eval("document.getElementById('buscarDeNovo').click();true");
+  check(
+    'procurar mostra a sala do host',
+    await b.waitFor("/Mapa de Xavier/.test(document.getElementById('salas').textContent)", 15000),
+  );
+  await b.eval("document.querySelector('#salas button').click();true");
+  const juntos =
+    (await b.waitFor(
+      "Mundo.papel === 'convidado' && __online.remotes.size === 1 && !Menu.aberto()",
+      20000,
+    )) && (await a.waitFor('__online.remotes.size === 1', 5000));
+  check(
+    'convidado entra no mapa do host',
+    juntos,
+    await b.eval("document.getElementById('menuAviso').textContent"),
+  );
+  if (!juntos) throw new Error('sala indisponível');
+  const casa = await a.eval('CASA.id');
+  check('convidado recebe portas já trancadas', await b.waitFor(`Mundo.porta(${casa}).trancada`, 5000));
+  check(
+    'cada um vê o personagem do outro',
+    (await a.waitFor("[...__online.remotes.values()][0].pers === 'motoboy'", 3000)) &&
+      (await b.waitFor("[...__online.remotes.values()][0].pers === 'xavier'", 3000)),
+  );
+  await b.eval(
+    `{ const e = Mundo.entrada(houses[${casa}]); player.x = e.px; player.y = e.py; updateUI(); } true`,
+  );
+  await b.hold(['e'], 60);
+  check('convidado não entra em casa trancada', await b.eval('indoors === null'));
+  await a.eval(`Mundo.pedir({ k: 'porta', id: ${casa}, op: 'destrancar', dentro: 1 }); true`);
+  await b.waitFor(`!Mundo.porta(${casa}).trancada`, 3000);
+  await b.eval('updateUI(); true');
+  await b.hold(['e'], 60);
+  await b.hold(['x'], 60);
+  check('convidado tranca e o host vê', await a.waitFor(`Mundo.porta(${casa}).trancada`, 3000));
+  await b.eval("Mundo.pedir({ k: 'porta', id: indoors.id, op: 'destrancar', dentro: 1 }); true");
+  await b.waitFor(`!Mundo.porta(${casa}).trancada`, 3000);
+  await b.hold(['e'], 60);
+
+  // dois no mesmo carro: host dirige, convidado de carona
+  const i =
+    await a.eval(`(() => { const p = player, c = Veiculos.lista.filter(c => c.type === 'car' && !c.quebrado).sort((m,n) => Math.hypot(m.x-p.x,m.y-p.y)-Math.hypot(n.x-p.x,n.y-p.y))[0];
+    [player.x, player.y] = [c.x, c.y]; Mundo.pedir({ k: 'entrar', i: c.i }); return c.i; })()`);
+  await b.waitFor(`Veiculos.lista[${i}].ocup[0] === 1`, 3000);
+  await b.eval(`Mundo.pedir({ k: 'entrar', i: ${i} }); true`);
+  check(
+    'dois no mesmo carro',
+    await b.waitFor(`Mundo.carro()?.i === ${i} && Mundo.carro().ocup[1] === Mundo.meuId`, 3000),
+  );
+  const antes = await b.eval('[player.x, player.y]');
+  await a.key('w', 'keyDown');
+  await sleep(2000);
+  await a.key('w', 'keyUp');
+  await sleep(700);
+  const [ca, cb, pb] = [
+    await a.eval(`[Veiculos.lista[${i}].x, Veiculos.lista[${i}].y]`),
+    await b.eval(`[Veiculos.lista[${i}].x, Veiculos.lista[${i}].y]`),
+    await b.eval('[player.x, player.y]'),
+  ];
+  check(
+    'carona vai junto com o motorista',
+    Math.hypot(pb[0] - antes[0], pb[1] - antes[1]) > 1 && Math.hypot(ca[0] - cb[0], ca[1] - cb[1]) < 2.5,
+    `andou ${Math.hypot(pb[0] - antes[0], pb[1] - antes[1]).toFixed(1)} m`,
+  );
+  await b.shot('06-carona');
+  await a.eval("Mundo.pedir({ k: 'sair' }); true");
+  await b.eval("Mundo.pedir({ k: 'sair' }); true");
+  await b.waitFor('!Mundo.carro()', 3000);
+
+  // zumbis: o host calcula, o convidado vê no mesmo lugar e consegue matar
+  const n = await a.eval(`(() => { const r = [...__online.remotes.values()][0];
+    const z = infected.find(z => z.estado !== 'morto' && z.tipo === 'comum');
+    for (let t = 0; t < 6.3; t += .2) { const x = r.rx + Math.cos(t) * 5, y = r.ry + Math.sin(t) * 5; if (blocked(x, y) || onWater(x, y)) continue;
+      Object.assign(z, { x, y, ox: x, oy: y, estado: 'parado', timer: 99, vida: 60 }); z.fx = -Math.cos(t); z.fy = -Math.sin(t);
+      if (Zumbis.podeVer(z, 5, Mundo.jogadores()[1])) break; }
+    return z.n; })()`);
+  await sleep(900);
+  const [za, zb] = [
+    await a.eval(`[infected[${n}].x, infected[${n}].y]`),
+    await b.eval(`[infected[${n}].x, infected[${n}].y]`),
+  ];
+  check('zumbi no mesmo lugar para os dois', Math.hypot(za[0] - zb[0], za[1] - zb[1]) < 0.8);
+  await b.eval('health = 100; true');
+  check('zumbi do host fere o convidado', await b.waitFor('health < 100', 15000));
+  await b.eval(`for (let k = 0; k < 5; k++) Mundo.golpear(infected[${n}], 15, 1, 0); true`);
+  check(
+    'convidado mata o zumbi para os dois',
+    (await a.waitFor(`infected[${n}].estado === 'morto'`, 3000)) &&
+      (await b.waitFor(`infected[${n}].estado === 'morto'`, 3000)),
+  );
+  await a.eval(
+    "__online.openChat();document.querySelector('#onChat input').value='salve';document.querySelector('#onChat form').requestSubmit();true",
+  );
+  check(
+    'chat na sala',
+    await b.waitFor(
+      "[...document.querySelectorAll('.chatLine')].some(l=>l.textContent.includes('salve'))",
+      3000,
+    ),
+  );
+  // com a aba do host escondida o mundo continua andando (relógio no Worker)
+  await a.eval(
+    "Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }); window.requestAnimationFrame = () => 0; window.T0 = time; true",
+  );
+  await sleep(1200);
+  check('host com a aba escondida: o mundo continua', (await a.eval('time - T0')) > 0.7);
+  await a.eval('__online.sair(); true');
+  check(
+    'host sai: convidado segue offline',
+    await b.waitFor("Mundo.papel === 'offline' && !__online.connected", 20000),
+  );
+  check(
+    'sem erros no console (sala)',
+    a.errors.length === 0 && b.errors.length === 0,
+    [...a.errors, ...b.errors].slice(0, 3).join(' | '),
+  );
+  encontro.close?.();
+}
+
+try {
+  for (let i = 0; i < 100; i++) {
+    try {
+      await fetch(`http://127.0.0.1:${DBG}/json/version`);
+      break;
+    } catch {
+      await sleep(200);
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${PORT}/health`)).ok) break;
+    } catch {
+      await sleep(150);
+    }
+  }
+  const URL = `http://localhost:${PORT}/?direto=1`; // sem a tela inicial
+
+  await Promise.all([
+    faz('base') && testarBase(URL),
+    faz('mundo') && testarMundo(URL),
+    faz('sala') && testarSala(URL),
+  ]);
 } catch (e) {
   check('execução sem exceções', false, e.message);
 } finally {

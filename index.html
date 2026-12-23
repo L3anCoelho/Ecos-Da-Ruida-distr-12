@@ -38,13 +38,15 @@
         </small>
         <h1>Vila Itaim<span>.</span></h1>
         <p id="street">Rua Abacatuaja</p>
+        <p id="hora"></p>
+        <p id="fps" hidden></p>
       </section>
 
       <!-- Radar / minimapa (canto superior direito); clique ou M abre o mapa do setor -->
       <section class="radar">
         <button id="mapButton" aria-label="Abrir mapa do bairro">
           <canvas id="mini" width="172" height="116"></canvas>
-          <span class="north">N ↑</span>
+          <span class="north" id="norte">N ↑</span>
           <span class="radarFoot">
             MAPA DO SETOR
             <kbd>M</kbd>
@@ -62,7 +64,23 @@
         <span id="state">Em exploração</span>
       </div>
 
-      <!-- Botão de ação contextual ("[E] Entrar no imóvel") -->
+      <!-- Painel do carro: velocidade, motor e reboque -->
+      <div class="painelCarro" id="painelCarro" hidden>
+        <p>
+          <b id="vel">0</b>
+          km/h
+        </p>
+        <small>
+          MOTOR
+          <span id="motor">100%</span>
+        </small>
+        <small id="puxando"></small>
+      </div>
+
+      <!-- Avisos rápidos ("o motor não pega", "estão batendo na porta") -->
+      <p class="aviso" id="aviso" role="status"></p>
+
+      <!-- Ações possíveis agora ("[E] Entrar na casa", "[X] Trancar"...) -->
       <div class="action" id="action"></div>
 
       <!-- Setas de toque para celular -->
@@ -84,13 +102,17 @@
         <kbd>SHIFT</kbd>
         Correr
         <kbd>E</kbd>
-        Entrar / sair
+        Entrar / dirigir
         <kbd>ESPAÇO</kbd>
-        Golpear
+        Golpear / freio de mão
         <kbd>F</kbd>
         Lanterna
+        <kbd>RODA DO MOUSE</kbd>
+        Zoom
         <kbd>R</kbd>
-        Virar câmera
+        Girar câmera
+        <kbd>ESC</kbd>
+        Gráficos
       </div>
       <span>
         ©
@@ -108,17 +130,108 @@
       <canvas id="atlas" width="620" height="520"></canvas>
       <div id="trips" hidden></div>
       <p id="panelText"></p>
-      <button id="resume">Voltar à exploração</button>
+      <div id="opcoes" class="opcoes" hidden></div>
+      <div class="panelBotoes">
+        <button id="resume">Voltar à exploração</button>
+        <button id="irMenu">Menu inicial</button>
+      </div>
+    </dialog>
+
+    <!-- ===== TELA INICIAL: apelido, personagem, offline ou online (menu.js) ===== -->
+    <dialog id="menu">
+      <div class="menuTopo">
+        <i class="mark" aria-hidden="true"></i>
+        <div>
+          <strong>VÁRZEA</strong>
+          <small>VILA ITAIM / ZONA LESTE</small>
+        </div>
+      </div>
+
+      <section id="pag-inicio">
+        <label class="campo">
+          Seu apelido
+          <input id="apelido" maxlength="16" autocomplete="off" placeholder="Como vão te ver no jogo" />
+        </label>
+        <p class="rotulo">Escolha seu personagem</p>
+        <div id="personagens"></div>
+        <div class="menuBotoes">
+          <button type="button" id="jogarOffline" class="forte">
+            <strong>Offline</strong>
+            <span>Jogar sozinho</span>
+          </button>
+          <button type="button" data-pag="online" class="forte">
+            <strong>Online</strong>
+            <span>Jogar com amigos no mesmo mapa</span>
+          </button>
+          <button type="button" data-pag="graficos">
+            <strong>Gráficos e som</strong>
+            <span>Se estiver travando, mexa aqui</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="pag-online" hidden>
+        <h2>Online</h2>
+        <div class="menuBotoes">
+          <button type="button" id="serHost" class="forte">
+            <strong>Ser host</strong>
+            <span>Abre o seu mapa. Deixe o jogo aberto enquanto jogam.</span>
+          </button>
+          <button type="button" data-pag="procurar" class="forte">
+            <strong>Procurar</strong>
+            <span>Mostra quem está com sala aberta agora</span>
+          </button>
+          <button type="button" id="comConta" hidden>
+            <strong>Servidor com conta</strong>
+            <span>Entrar com apelido e senha neste servidor</span>
+          </button>
+          <button type="button" data-pag="inicio"><strong>Voltar</strong></button>
+        </div>
+      </section>
+
+      <section id="pag-procurar" hidden>
+        <h2>Salas abertas</h2>
+        <div id="salas" class="menuBotoes"></div>
+        <div class="menuBotoes lado">
+          <button type="button" id="buscarDeNovo"><strong>Procurar de novo</strong></button>
+          <button type="button" data-pag="online"><strong>Voltar</strong></button>
+        </div>
+      </section>
+
+      <section id="pag-graficos" hidden>
+        <h2>Gráficos e som</h2>
+        <div id="opcoesMenu" class="opcoes"></div>
+        <div class="menuBotoes lado">
+          <button type="button" data-pag="inicio"><strong>Voltar</strong></button>
+        </div>
+      </section>
+      <p id="menuAviso" role="status"></p>
     </dialog>
 
     <!-- ===== SCRIPTS (a ordem importa) ===== -->
     <!-- mapa da Vila Itaim (OpenStreetMap) -->
     <script src="bairro.js"></script>
+    <!-- opções de gráficos e som -->
+    <script src="graficos.js"></script>
+    <!-- lista de personagens -->
+    <script src="personagens.js"></script>
     <!-- zumbis: tipos, IA, animações e golpe -->
     <script src="zumbis.js"></script>
+    <script src="som.js"></script>
+    <!-- carros, carroças, engate e física -->
+    <script src="veiculos.js"></script>
+    <!-- portas, cargas, ações e hora do dia -->
+    <script src="mundo.js"></script>
+    <!-- sol, sombras, postes, faróis e lanterna -->
+    <script src="luz.js"></script>
     <!-- o jogo -->
     <script src="jogo.js"></script>
+    <!-- salas entre navegadores (PeerJS) -->
+    <script src="lib/peerjs.min.js"></script>
+    <script src="sala.js"></script>
     <!-- modo online: outros jogadores, chat e voz -->
     <script src="online.js"></script>
+    <!-- tela inicial -->
+    <script src="menu.js"></script>
   </body>
 </html>

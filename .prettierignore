@@ -2,3 +2,4 @@ bairro.js
 node_modules/
 package-lock.json
 server/supabase.local.json
+lib/

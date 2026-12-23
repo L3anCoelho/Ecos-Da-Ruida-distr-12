@@ -2,7 +2,9 @@
 // VÁRZEA · VILA ITAIM — jogo de sobrevivência zumbi na Zona Leste de São Paulo.
 // Desenha o bairro real (bairro.js, OpenStreetMap) numa visão de cima com
 // profundidade. Unidades: metros (mundo) e segundos (tempo).
-// Arquivos ligados: zumbis.js (zumbis e golpe) e online.js (modo online).
+// Arquivos ligados: graficos.js (opções), personagens.js, zumbis.js, veiculos.js,
+// mundo.js (portas, cargas e engates), luz.js (dia, noite e luzes), sala.js e
+// online.js (modo online) e menu.js (tela inicial).
 
 // ============================================================================
 // CONFIGURAÇÃO GERAL
@@ -11,10 +13,11 @@
 const $ = (id) => document.getElementById(id),
   screenCanvas = $('scene'),
   g = screenCanvas.getContext('2d');
-const Y = 0.64,
+const Y = 0.56,
   bounds = [-838, -864, 841, 791],
-  unit = 6,
   keys = new Set();
+// Pixels de textura por metro (vem das opções de gráficos).
+let unit = Graficos.v.textura;
 // Cores de paredes e telhados sorteadas para as casas.
 const walls = ['#a79b79', '#aaa692', '#a5775f', '#8baba2', '#afb19e', '#a48c70', '#929b9a'];
 const roofs = ['#a05e43', '#93553d', '#a97952', '#8c8877', '#89918a', '#857965'];
@@ -174,9 +177,9 @@ function blocked(x, y) {
   return nearby([x - 1, y - 1, x + 1, y + 1]).some((o) =>
     o.type === 'house'
       ? inside(o.p, x, y)
-      : o.type === 'car' &&
-        Math.abs((x - o.x) * o.dx + (y - o.y) * o.dy) < 2.1 &&
-        Math.abs((y - o.y) * o.dx - (x - o.x) * o.dy) < 0.95,
+      : (o.type === 'car' || o.type === 'carroca') &&
+        Math.abs((x - o.x) * o.dx + (y - o.y) * o.dy) < (o.type === 'car' ? 2.1 : 1.3) &&
+        Math.abs((y - o.y) * o.dx - (x - o.x) * o.dy) < (o.type === 'car' ? 0.95 : 0.8),
   );
 }
 
@@ -190,6 +193,26 @@ function prop(type, x, y, id, dx = 1, dy = 0) {
   const o = { type, x, y, id, dx, dy, b: [x - 3, y - 3, x + 3, y + 3], depth: y };
   register(o);
   return o;
+}
+// Tira um objeto da grade.
+function retirar(o) {
+  for (let x = Math.floor(o.b[0] / 45); x <= Math.floor(o.b[2] / 45); x++)
+    for (let y = Math.floor(o.b[1] / 45); y <= Math.floor(o.b[3] / 45); y++) {
+      const l = grid.get(x + ',' + y),
+        i = l ? l.indexOf(o) : -1;
+      if (i >= 0) l.splice(i, 1);
+    }
+}
+// Atualiza a grade quando um veículo anda.
+function realocar(o) {
+  const b = [o.x - 3, o.y - 3, o.x + 3, o.y + 3],
+    cel = (q) => q.map((v) => Math.floor(v / 45)).join();
+  if (cel(b) !== cel(o.b)) {
+    retirar(o);
+    o.b = b;
+    register(o);
+  } else o.b = b;
+  o.depth = o.y;
 }
 for (const road of roads) {
   if (road.w < 4) continue;
@@ -210,7 +233,7 @@ for (const road of roads) {
         n = side * (road.w / 2 - 0.9),
         seed = (random() * 1e8) | 0;
       if (random() < 0.56 && !blocked(x - dy * n, y + dx * n))
-        prop('car', x - dy * n, y + dx * n, seed, dx, dy);
+        Veiculos.novo(prop('car', x - dy * n, y + dx * n, seed, dx, dy), rng(seed + 99));
       n = side * (road.w / 2 + 1.4);
       let tx = x - dy * n,
         ty = y + dx * n;
@@ -232,6 +255,17 @@ for (let i = 0; i < 2400; i++) {
   )
     prop('tree', x, y, i);
 }
+// Árvores e postes que caíram no asfalto de outra rua saem, para não travar os carros.
+for (const o of new Set([...grid.values()].flat()))
+  if (
+    (o.type === 'tree' || o.type === 'pole') &&
+    roads.some(
+      (r) =>
+        r.w > 4 && overlaps(r.b, [o.x - 6, o.y - 6, o.x + 6, o.y + 6]) && nearest(r.p, o.x, o.y).d < r.w / 2,
+    )
+  )
+    retirar(o);
+infected.forEach((z, n) => (z.n = n)); // número fixo de cada zumbi (usado no online)
 // Ponto de reinício quando o sobrevivente é alcançado (Rua Abacatuaja).
 const start = nearest(
   roads
@@ -251,40 +285,43 @@ const tours = [
   { name: 'Rua Salinas de Mossoró · 141', x: 289.4, y: -33.4, road: 'Salinas' },
   { name: 'Agostinho Alves Marinho · esquina da Rio Manuel Alves', x: -81.1, y: -71.1, road: 'Agostinho' },
 ];
-// bearing = 1: câmera olhando para o norte; -1: virada (padrão nas fachadas dos panoramas).
-let bearing = -1,
-  manualBearing = null;
-const reversed = new Map();
-// Converte um objeto para a vista atual (espelha as coordenadas com a câmera virada).
+// A câmera gira em quatro posições (tecla R). giro = 2 mostra as fachadas dos panoramas.
+let giro = 2;
+const giradas = new Map();
+// Do mapa para a vista atual e de volta (só giram, não achatam).
+const vista = (x, y) => (giro === 0 ? [x, y] : giro === 1 ? [y, -x] : giro === 2 ? [-x, -y] : [-y, x]);
+const paraMundo = (x, y) => (giro === 0 ? [x, y] : giro === 1 ? [-y, x] : giro === 2 ? [-x, -y] : [y, -x]);
+// Converte um objeto para a vista atual.
 function viewObject(o) {
-  if (bearing === 1) return o;
-  if (o.type === 'house' && reversed.has(o.id)) return reversed.get(o.id);
-  const v = { ...o, x: -o.x, y: -o.y, dx: -o.dx, dy: -o.dy, depth: -o.y };
+  if (o.type === 'house' && giradas.has(o.id)) return giradas.get(o.id);
+  const [x, y] = vista(o.x, o.y),
+    [dx, dy] = vista(o.dx ?? 1, o.dy ?? 0),
+    v = { ...o, x, y, dx, dy, depth: y };
+  if (o.fx !== undefined) [v.fx, v.fy] = vista(o.fx, o.fy);
   if (o.type === 'house') {
-    v.p = o.p.map(([x, y]) => [-x, -y]);
+    v.p = o.p.map((p) => vista(...p));
     v.b = box(v.p);
     v.depth = v.b[3];
-    reversed.set(o.id, v);
+    giradas.set(o.id, v);
   }
   return v;
 }
-function setBearing(value) {
-  if (value !== bearing) {
-    bearing = value;
-    sprites.clear();
-  }
+function girarCamera(valor) {
+  giro = ((valor % 4) + 4) % 4;
+  giradas.clear();
+  sprites.clear();
 }
 
 // ============================================================================
 // ESTADO DO SOBREVIVENTE
 // Posição, câmera, vida, interior atual, lanterna e direção do olhar.
 // ============================================================================
+let abertura = 0; // quanto a câmera abre com a velocidade do carro
 const player = { x: tours[0].x, y: tours[0].y, type: 'player', id: 0 };
 let cx = player.x,
   cy = player.y,
-  zoom = unit,
+  zoom = 26, // pixels da tela por metro (roda do mouse)
   indoors = null,
-  door = null,
   health = 100,
   time = 0,
   light = false,
@@ -333,7 +370,7 @@ function pat(kind) {
     rect(k, 0, n - 1, n, 1, '#857e6a');
   }
   const p = k.createPattern(s, 'repeat');
-  p.setTransform(new DOMMatrix([1 / unit, 0, 0, 1 / unit, 0, 0]));
+  p.setTransform(new DOMMatrix([1 / Math.min(unit, 8), 0, 0, 1 / Math.min(unit, 8), 0, 0]));
   return (patterns[kind] = p);
 }
 // Gera (e guarda em cache) o desenho de um tile do chão.
@@ -732,11 +769,124 @@ function houseSprite(o) {
     rect(c, u - 0.98, v - 1.4, 1.96, 0.28, '#97a6a3');
     rect(c, u - 0.85, v - 0.55, 1.7, 0.17, '#7e9192');
   }
-  if (bearing === -1) landmark(c, o);
-  const result = { s, x, y };
-  if (sprites.size > 490) sprites.delete(sprites.keys().next().value);
+  if (giro >= 2) landmark(c, o);
+  const result = { s, x, y, u: unit };
+  if (sprites.size > 700) sprites.delete(sprites.keys().next().value);
   sprites.set(o.id, result);
   return result;
+}
+
+// Bloco liso usado por um instante enquanto o desenho completo da casa é feito.
+function casaSimples(c, o) {
+  const p = projected(o.p);
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i],
+      b = p[(i + 1) % p.length];
+    polygon(c, [a, b, [b[0], b[1] - o.h], [a[0], a[1] - o.h]], '#77725e');
+  }
+  polygon(c, projected(o.p, o.h), '#8a6a52');
+}
+
+// ============================================================================
+// PORTAS
+// Folha da porta desenhada na parede, aberta, fechada, trancada ou arrebentada.
+// ============================================================================
+function desenharPorta(c, casa) {
+  const e = Mundo.entrada(casa);
+  if (!e) return;
+  const [nx, ny] = vista(e.nx, e.ny),
+    [ux, uy] = vista(e.ux, e.uy),
+    [x, y] = vista(e.x, e.y),
+    q = Mundo.porta(casa.id),
+    perto = Math.hypot(player.x - e.px, player.y - e.py) < 9 && !indoors;
+  const pt = (u, n, h) => [x + ux * u + nx * n, (y + uy * u + ny * n) * Y - h];
+  if (ny > 0.05 && casa.id !== 5767) {
+    const w = 0.5,
+      quad = (l, cor) =>
+        polygon(
+          c,
+          l.map((k) => pt(...k)),
+          cor,
+        );
+    quad(
+      [
+        [-w - 0.1, 0.02, 0],
+        [w + 0.1, 0.02, 0],
+        [w + 0.1, 0.02, 2.2],
+        [-w - 0.1, 0.02, 2.2],
+      ],
+      '#c9bf9f',
+    );
+    quad(
+      [
+        [-w, 0.03, 0],
+        [w, 0.03, 0],
+        [w, 0.03, 2.1],
+        [-w, 0.03, 2.1],
+      ],
+      q.luz && Luz.escuro() > 0.2 ? '#e0b45f' : '#1d211d',
+    );
+    if (q.quebrada) {
+      quad(
+        [
+          [-w, 0.04, 0],
+          [-w + 0.3, 0.04, 0],
+          [-w + 0.12, 0.04, 0.9],
+          [-w, 0.04, 1.5],
+        ],
+        '#6f4a2c',
+      );
+      quad(
+        [
+          [-0.7, 0.3, 0.02],
+          [0.5, 0.5, 0.02],
+          [0.4, 1.1, 0.02],
+          [-0.6, 0.9, 0.02],
+        ],
+        '#7c5533',
+      );
+    } else if (q.aberta) {
+      quad(
+        [
+          [-w, 0.03, 0],
+          [-w - 0.25, 0.85, 0],
+          [-w - 0.25, 0.85, 2.1],
+          [-w, 0.03, 2.1],
+        ],
+        '#8a5f38',
+      );
+      line(c, [pt(-w - 0.25, 0.85, 0), pt(-w - 0.25, 0.85, 2.1)], '#a87a4b', 0.06);
+    } else {
+      quad(
+        [
+          [-w, 0.04, 0],
+          [w, 0.04, 0],
+          [w, 0.04, 2.1],
+          [-w, 0.04, 2.1],
+        ],
+        '#7f5633',
+      );
+      for (const h of [0.25, 1.15])
+        quad(
+          [
+            [-w + 0.16, 0.05, h],
+            [w - 0.16, 0.05, h],
+            [w - 0.16, 0.05, h + 0.7],
+            [-w + 0.16, 0.05, h + 0.7],
+          ],
+          '#946a42',
+        );
+      const [mx, my] = pt(w - 0.14, 0.06, 1.05);
+      rect(c, mx - 0.05, my - 0.05, 0.1, 0.1, '#e6cf8a');
+      if (q.trancada) rect(c, mx - 0.09, my - 0.34, 0.18, 0.2, '#e8bf68');
+    }
+  }
+  if (perto) {
+    // soleira âmbar: mostra onde é a porta mesmo quando ela está do outro lado
+    const cor = q.trancada ? '#d9805f' : '#f2c87b';
+    line(c, [pt(-0.55, 0.25, 0), pt(0.55, 0.25, 0)], cor, 0.12);
+    line(c, [pt(-0.22, 0.75, 0), pt(0, 0.45, 0), pt(0.22, 0.75, 0)], cor, 0.09);
+  }
 }
 
 // ============================================================================
@@ -841,6 +991,25 @@ function car(c, o) {
     let a = p(1.25 + r() * 0.9, r() * 1.5 - 0.75, 0.92);
     rect(c, ...a, 0.16, 0.09, '#856d4e');
   }
+  // cabeças de quem está dentro, vistas pelo vidro
+  o.ocup?.forEach((q, i) => {
+    if (q === null) return;
+    const [a, b] = p(0.72, i ? 0.38 : -0.38, 1.12);
+    rect(c, a - 0.15, b - 0.17, 0.3, 0.32, '#c79c71');
+    rect(c, a - 0.16, b - 0.21, 0.32, 0.13, '#3a2e26');
+  });
+  if (o.quebrado || o.vida <= 0) {
+    // capô aberto: não anda
+    quad(
+      [
+        [1.2, -0.8, 0.95],
+        [1.2, 0.8, 0.95],
+        [1.55, 0.8, 1.6],
+        [1.55, -0.8, 1.6],
+      ],
+      tint(paint, -18),
+    );
+  }
   const nearSide = dx >= 0 ? 1 : -1;
   for (const u of [-1.43, 1.38]) {
     const q = p(u, nearSide * 0.95, 0.34);
@@ -851,16 +1020,37 @@ function car(c, o) {
     rect(c, q[0] - 0.13, q[1] - 0.12, 0.25, 0.24, '#777969');
   }
   for (const v of [-0.68, 0.68]) {
-    let a = p(2.27, v, 0.73);
-    rect(c, ...a, 0.35, 0.13, '#ddd0a2');
+    if (dy > -0.35) {
+      const a = p(2.27, v, 0.73);
+      rect(c, a[0] - 0.17, a[1] - 0.06, 0.35, 0.15, o.farol ? '#fff6d0' : '#ddd0a2');
+    }
+    if (dy < 0.35) {
+      const a = p(-2.31, v, 0.73);
+      rect(c, a[0] - 0.17, a[1] - 0.06, 0.35, 0.14, o.freando ? '#ff5a42' : '#8e2f27');
+    }
   }
+  if (o.carga?.length) Veiculos.desenharCarga(c, o, 1.52);
 }
 
 // ============================================================================
 // ÁRVORES
 // Tronco e copa feita de muitas folhas com luz e sombra.
 // ============================================================================
+const COPAS = 48; // desenhos diferentes de árvore, feitos uma vez só
+const copas = new Map();
 function tree(c, o) {
+  const n = o.id % COPAS;
+  if (!copas.has(n)) {
+    const s = surface(9 * unit, 10 * unit),
+      k = s.getContext('2d');
+    k.scale(unit, unit);
+    k.translate(4.5, 9.5);
+    desenharArvore(k, { id: n * 7919 + 5, x: 0, y: 0 });
+    copas.set(n, s);
+  }
+  c.drawImage(copas.get(n), o.x - 4.5, o.y * Y - 9.5, 9, 10);
+}
+function desenharArvore(c, o) {
   const r = rng(o.id),
     x = o.x,
     y = o.y * Y,
@@ -875,7 +1065,7 @@ function tree(c, o) {
     '#564737',
     0.45,
   );
-  for (let i = 0; i < 55; i++) {
+  for (let i = 0; i < Graficos.v.folhas; i++) {
     let a = r() * 6.28,
       rad = Math.sqrt(r()),
       xx = x + Math.cos(a) * rad * h * 0.48,
@@ -905,7 +1095,7 @@ const JAQUETAS = [
   ['#7a5a3a', '#553d26'],
 ];
 function person(c, o) {
-  const soco = o.type === 'player' && Zumbis.socoT > 0,
+  const soco = o.type === 'player' ? Zumbis.socoT > 0 : !!o.golpe,
     isPlayer = o.type === 'player',
     other = o.type === 'other',
     zombie = o.type === 'zombie',
@@ -919,11 +1109,17 @@ function person(c, o) {
     run = moving && keys.has('shift');
     ph = step;
   } else {
-    fx = (o.fx ?? o.dx ?? 1) * bearing;
-    fy = (o.fy ?? o.dy ?? 0) * bearing;
+    fx = o.fx ?? o.dx ?? 1; // já na vista atual (viewObject gira a direção)
+    fy = o.fy ?? o.dy ?? 0;
     mov = o.moving === true;
     run = !!o.run;
     ph = o.ph ?? time * (zombie ? 3.1 : 2) + o.id;
+  }
+  const pers = Personagens.pegar(isPlayer ? meuPersonagem : o.pers),
+    mao = isPlayer ? Mundo.maos.get(Mundo.meuId) : o.mao;
+  if (Personagens.desenhar(c, pers, x0, y, fx, fy, ph, mov, soco)) {
+    if (mao) naMao(c, mao, x0, y, fx, fy);
+    return;
   }
   const side = Math.abs(fx) > Math.abs(fy) * 1.15 ? Math.sign(fx) : 0,
     back = !side && fy < 0,
@@ -980,6 +1176,10 @@ function person(c, o) {
           arm: '#86896c',
           pack: null,
         };
+  if (!zombie && pers.cores) {
+    Object.assign(C, pers.cores);
+    if (hurt) C.top = '#c8604c';
+  }
   const L = (a, b, d, e, col, w) => {
     c.lineCap = 'round';
     line(
@@ -1061,7 +1261,23 @@ function person(c, o) {
       if (zombie) rect(c, hx2 - 0.08, hy + 0.1, 0.16, 0.04, '#3a2420');
     }
   }
+  if (mao) naMao(c, mao, x0, y, fx, fy);
 }
+// Caixa carregada nos braços (some atrás do corpo quando a pessoa está de costas).
+function naMao(c, tipo, x, y, fx, fy) {
+  if (fy < -0.5) return;
+  volume(c, tipo, x + fx * 0.3, y - 0.85 + fy * 0.08, 0.42);
+}
+// Volume simples: usado na mão e para as cargas no chão.
+function volume(c, tipo, x, y, t) {
+  const k = Veiculos.CARGA[tipo] || Veiculos.CARGA.mantimento,
+    h = k.h * (t / 0.5);
+  rect(c, x - t / 2, y - h, t, h, k.lado);
+  rect(c, x - t / 2, y - h - t * 0.32, t, t * 0.34, k.top);
+  rect(c, x - t / 2, y - h * 0.55, t, 0.05, tint(k.lado, 28));
+  rect(c, x + t / 2 - 0.06, y - h, 0.06, h, tint(k.lado, -22));
+}
+let meuPersonagem = 'xavier';
 
 // ============================================================================
 // MATO E POSTES
@@ -1105,6 +1321,17 @@ function pole(c, o) {
     '#53564c',
     0.17,
   );
+  // braço e lâmpada do poste
+  line(
+    c,
+    [
+      [x - 0.1, y - 5.6],
+      [x + 0.75, y - 6],
+    ],
+    '#6c6857',
+    0.13,
+  );
+  rect(c, x + 0.55, y - 6.05, 0.55, 0.18, Luz.posteAceso(o) ? '#ffe9b0' : '#8f8c78');
   for (let n = 0; n < 2; n++)
     line(
       c,
@@ -1122,30 +1349,64 @@ function pole(c, o) {
 // SOMBRAS
 // Sombra projetada das casas e sombra redonda de carros, árvores e pessoas.
 // ============================================================================
-function shadow(c, o) {
+// Tudo é pintado opaco numa folha à parte e depois entra de uma vez, com a mesma
+// transparência: assim as sombras não escurecem em dobro onde se cruzam.
+function shadow(c, o, sol) {
+  const sx = sol.x,
+    sy = sol.y * Y;
   if (o.type === 'house') {
     const p = projected(o.p);
-    polygon(
-      c,
-      p.map(([x, y]) => [x + o.h * 0.68, y + o.h * 0.26]),
-      '#242d3069',
-    );
+    c.beginPath();
     for (let i = 0; i < p.length; i++) {
       const a = p[i],
         b = p[(i + 1) % p.length];
-      polygon(
-        c,
-        [a, b, [b[0] + o.h * 0.68, b[1] + o.h * 0.26], [a[0] + o.h * 0.68, a[1] + o.h * 0.26]],
-        '#30352e28',
-      );
+      c.moveTo(...a);
+      c.lineTo(...b);
+      c.lineTo(b[0] + o.h * sx, b[1] + o.h * sy);
+      c.lineTo(a[0] + o.h * sx, a[1] + o.h * sy);
+      c.closePath();
+      c.fill();
+      c.beginPath();
     }
-  } else {
-    let w = o.type === 'tree' ? 2.6 : o.type === 'car' ? 2.2 : 0.62;
-    c.fillStyle = '#25302c62';
-    c.beginPath();
-    c.ellipse(o.x + w * 0.6, o.y * Y + 0.2, w, w * 0.37, 0.18, 0, 7);
-    c.fill();
+    polygon(
+      c,
+      p.map(([x, y]) => [x + o.h * sx, y + o.h * sy]),
+      c.fillStyle,
+    );
+    return;
   }
+  const tipo = o.type,
+    y = o.y * Y;
+  if (tipo === 'car' || tipo === 'carroca') {
+    const { a, l } = Veiculos.MEDIDA[tipo],
+      canto = (u, v, h) => [o.x + o.dx * u - o.dy * v + h * sx, (o.y + o.dy * u + o.dx * v) * Y + h * sy];
+    for (const h of [0, 0.55, 1.1])
+      polygon(c, [canto(-a, -l, h), canto(a, -l, h), canto(a, l, h), canto(-a, l, h)], c.fillStyle);
+    return;
+  }
+  const alto = tipo === 'tree' ? 3.4 : tipo === 'pole' ? 6 : tipo === 'carga' ? 0.5 : 1.6,
+    w = tipo === 'tree' ? 1.7 : tipo === 'pole' ? 0.16 : tipo === 'carga' ? 0.34 : 0.3;
+  c.lineCap = 'round';
+  line(
+    c,
+    [
+      [o.x, y],
+      [o.x + alto * sx, y + alto * sy],
+    ],
+    c.fillStyle,
+    tipo === 'tree' ? 0.4 : w * 1.5,
+  );
+  c.beginPath();
+  c.ellipse(
+    o.x + (tipo === 'tree' ? alto * sx : 0),
+    y + (tipo === 'tree' ? alto * sy : 0),
+    w * 1.25,
+    w * 0.75,
+    0,
+    0,
+    7,
+  );
+  c.fill();
 }
 
 // ============================================================================
@@ -1185,7 +1446,21 @@ function drawMap(canvas, full) {
     c.drawImage(miniature, 0, 0, w, h);
     dx = (u * w) / 600;
     dy = (v * h) / 600;
-  } else c.drawImage(miniature, u - 48, v - 32, 96, 64, 0, 0, w, h);
+  } else {
+    // radar: gira junto com a câmera, para "em cima" ser sempre em cima
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate((-giro * Math.PI) / 2);
+    c.scale(1.8, 1.8);
+    c.translate(-u, -v);
+    c.drawImage(miniature, 0, 0);
+    c.restore();
+    for (const q of Mundo.jogadores()) {
+      if (q.eu) continue;
+      const [a, b] = vista(q.x - px, q.y - py);
+      rect(c, w / 2 + (a * 600 * 1.8) / 1679 - 2, h / 2 + (b * 600 * 1.8) / 1655 - 2, 5, 5, '#bdd28a');
+    }
+  }
   c.strokeStyle = '#b6b79538';
   c.lineWidth = 1;
   for (let i = 0; i < w; i += full ? 60 : 22)
@@ -1233,38 +1508,35 @@ function drawMap(canvas, full) {
 // TELA
 // Ajusta a resolução do canvas ao tamanho da janela.
 // ============================================================================
+let redesenhar = false;
 function resize() {
   const b = screenCanvas.getBoundingClientRect(),
-    scale = innerWidth < 680 ? 1.15 : 1.55;
-  screenCanvas.width = Math.ceil(b.width / scale);
-  screenCanvas.height = Math.ceil(b.height / scale);
+    scale = Graficos.v.escala;
+  screenCanvas.width = Math.max(1, Math.ceil(b.width / scale));
+  screenCanvas.height = Math.max(1, Math.ceil(b.height / scale));
+  redesenhar = true; // mudar o tamanho apaga a tela, mesmo com o jogo parado
 }
+Graficos.aoMudar((v) => {
+  if (unit !== v.textura) {
+    unit = v.textura;
+    for (const m of [tileCache, sprites, copas]) m.clear();
+    for (const k of Object.keys(patterns)) delete patterns[k];
+  }
+  copas.clear();
+  resize();
+});
 addEventListener('resize', resize);
 resize();
 
 // ============================================================================
 // INTERIORES DAS CASAS
-// Entrar e sair com E: gera um cômodo com móveis para a casa escolhida.
+// Entrar e sair com E (veja mundo.js): gera um cômodo com móveis para a casa escolhida.
 // ============================================================================
 let started = false,
   moving = false,
   room = null,
   elapsedUI = 0,
   contact = 0;
-// Casa mais próxima (até 3,1 m) para entrar.
-function pickDoor() {
-  let best = 3.1,
-    found = null;
-  for (const o of nearby([player.x - 3.2, player.y - 3.2, player.x + 3.2, player.y + 3.2]))
-    if (o.type === 'house') {
-      const { d } = nearest([...o.p, o.p[0]], player.x, player.y);
-      if (d < best) {
-        best = d;
-        found = o;
-      }
-    }
-  return found;
-}
 // Gera o cômodo da casa: cama, armário, pia, geladeira, sofá, mesa (ou bancos e altar na igreja).
 function roomFor(house) {
   let edges = house.p.map((p, i) =>
@@ -1304,40 +1576,28 @@ function roomFor(house) {
   return { w, h, mid, objects };
 }
 // Colisão dentro do cômodo (paredes, divisória e móveis).
-function roomBlocked(x, y) {
-  const { w, h, mid, objects } = room;
+function roomBlocked(x, y, comodo = room) {
+  const { w, h, mid, objects } = comodo;
   if (x < 0.24 || y < 0.24 || x > w - 0.24 || y > h - 0.24) return true;
   if (Math.abs(x - mid) < 0.23 && (y < h * 0.36 || y > h * 0.62)) return true;
   return objects.some((o) => x > o.x - 0.1 && x < o.x + o.w + 0.1 && y > o.y - 0.1 && y < o.y + o.h + 0.1);
-}
-// Tecla E: entra na casa próxima ou sai pela porta.
-function interact() {
-  if ($('panel').open) return;
-  if (indoors) {
-    if (player.y < room.h - 1.5 || Math.abs(player.x - room.w * 0.35) > 1.8) return;
-    Object.assign(player, outside);
-    indoors = null;
-    outside = null;
-    cx = player.x;
-    cy = player.y;
-  } else if (door) {
-    outside = { x: player.x, y: player.y };
-    indoors = door;
-    room = roomFor(door);
-    player.x = room.w * 0.35;
-    player.y = room.h - 0.55;
-  }
-  updateUI();
 }
 // Desenha o cômodo em vista isométrica com o sobrevivente.
 function renderRoom(c) {
   const { w, h, mid, objects } = room,
     W = screenCanvas.width,
     H = screenCanvas.height,
-    z = Math.min(W / (w + h + 5), H / ((w + h) * 0.53 + 6), 27);
+    cabe = Math.min(W / (w + h + 5), H / ((w + h) * 0.53 + 6)),
+    z = Math.max(6, cabe * Math.min(2.6, Math.max(0.6, zoom / 26))),
+    // de perto a câmera acompanha o sobrevivente; de longe mostra o cômodo inteiro
+    k = Math.max(0, Math.min(1, z / cabe - 1)),
+    porta = Mundo.porta(indoors.id);
   c.setTransform(1, 0, 0, 1, 0, 0);
   rect(c, 0, 0, W, H, '#242b24');
-  c.translate(W / 2 - ((w - h) * z) / 2, H * 0.56 - (w + h) * 0.25 * z);
+  c.translate(
+    W / 2 - (((w - h) / 2) * (1 - k) + (player.x - player.y) * k) * z,
+    H * (0.56 - 0.02 * k) - ((w + h) * 0.25 * (1 - k) + (player.x + player.y) * 0.5 * k) * z,
+  );
   c.scale(z, z);
   const p = (x, y, h = 0) => [x - y, (x + y) * 0.5 - h],
     quad = (pts, col) =>
@@ -1384,18 +1644,20 @@ function renderRoom(c) {
       [0, h * 0.54, 2.15],
       [0, h * 0.28, 2.15],
     ],
-    '#647d77',
+    Luz.corDoCeu(),
   );
   line(c, [p(0, h * 0.41, 0.95), p(0, h * 0.41, 2.15)], '#cac6a7', 0.09);
-  quad(
-    [
-      [0, h * 0.28],
-      [w * 0.43, h * 0.42],
-      [w * 0.43, h * 0.68],
-      [0, h * 0.54],
-    ],
-    '#d6bb7638',
-  );
+  // sol entrando pela janela
+  if (Luz.escuro() < 0.6)
+    quad(
+      [
+        [0, h * 0.28],
+        [w * 0.43, h * 0.42],
+        [w * 0.43, h * 0.68],
+        [0, h * 0.54],
+      ],
+      '#e8c88048',
+    );
   const cube = (x, y, a, b, z, top, side) => {
     quad(
       [
@@ -1426,7 +1688,17 @@ function renderRoom(c) {
     );
   };
   const items = objects.map((o) => ({ ...o, depth: o.x + o.y + o.w + o.h }));
-  items.push({ kind: 'p', depth: player.x + player.y });
+  const gira = (fx, fy) => [(fx - fy) / Math.SQRT2, (fx + fy) / Math.SQRT2];
+  items.push({ kind: 'p', depth: player.x + player.y, x: player.x, y: player.y });
+  for (const o of window.onlineActors ? onlineActors(indoors.id) : []) {
+    const [fx, fy] = gira(o.fx, o.fy);
+    items.push({ kind: 'p', depth: o.x + o.y, x: o.x, y: o.y, ator: { ...o, fx, fy } });
+  }
+  for (const o of infected)
+    if (o.casa === indoors.id) {
+      const [fx, fy] = gira(o.fx, o.fy);
+      items.push({ kind: 'z', depth: o.x + o.y, x: o.x, y: o.y, ator: { ...o, fx, fy } });
+    }
   if (mid >= 0)
     for (const [y, b] of [
       [0, h * 0.36],
@@ -1444,11 +1716,19 @@ function renderRoom(c) {
         depth: mid + y + b,
       });
   for (const o of items.sort((a, b) => a.depth - b.depth)) {
-    if (o.kind === 'p') {
-      const [x, y] = p(player.x, player.y);
+    if (o.kind === 'z') {
+      const [x, y] = p(o.x, o.y);
       c.save();
       c.translate(x, y);
-      person(c, { ...player, x: 0, y: 0, type: 'player', id: 1 });
+      Zumbis.desenhar(c, { ...o.ator, x: 0, y: 0 });
+      c.restore();
+      continue;
+    }
+    if (o.kind === 'p') {
+      const [x, y] = p(o.x, o.y);
+      c.save();
+      c.translate(x, y);
+      person(c, o.ator ? { ...o.ator, x: 0, y: 0 } : { ...player, x: 0, y: 0, type: 'player', id: 1 });
       c.restore();
       continue;
     }
@@ -1479,7 +1759,42 @@ function renderRoom(c) {
     if (o.kind === 'mesa') cube(x + 0.15, y + 0.2, 0.34, 0.22, k + 0.04, '#c1af83', '#927857');
     if (o.kind === 'geladeira') line(c, [p(x, y + b, 1.15), p(x + a, y + b, 1.15)], '#646d62', 0.045);
   }
-  line(c, [p(w * 0.35 - 0.65, h), p(w * 0.35 + 0.65, h)], '#f2c87b', 0.19);
+  // porta da rua, vista por dentro (parede baixa, para não tampar o cômodo)
+  const d = w * 0.35;
+  line(c, [p(d - 0.65, h), p(d + 0.65, h)], porta.trancada ? '#d9805f' : '#f2c87b', 0.19);
+  if (porta.quebrada)
+    quad(
+      [
+        [d - 0.5, h - 0.9],
+        [d + 0.4, h - 0.7],
+        [d + 0.5, h - 0.1],
+        [d - 0.4, h - 0.3],
+      ],
+      '#7c5533',
+    );
+  else if (porta.aberta) cube(d - 0.62, h - 1.15, 0.09, 1.15, 1.9, '#a87a4b', '#8a5f38');
+  else {
+    c.globalAlpha = 0.72;
+    cube(d - 0.6, h - 0.08, 1.2, 0.09, 1.9, '#a87a4b', '#8a5f38');
+    c.globalAlpha = 1;
+    const [mx, my] = p(d + 0.45, h + 0.02, 0.95);
+    rect(c, mx - 0.05, my - 0.05, 0.1, 0.1, '#e6cf8a');
+    if (porta.trancada) rect(c, mx - 0.1, my - 0.36, 0.2, 0.22, '#e8bf68');
+  }
+  Luz.comodo(c, { w, h, z, p, porta });
+  if (window.onlineDraw) {
+    const m = c.getTransform();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    onlineDraw(
+      c,
+      (x, y) => {
+        const [a, b] = p(x, y);
+        return [m.e + a * z, m.f + b * z];
+      },
+      z,
+      indoors.id,
+    );
+  }
 }
 
 // ============================================================================
@@ -1487,9 +1802,7 @@ function renderRoom(c) {
 // Nome da rua, estado do sobrevivente, barras de vida, botão de ação e radar.
 // ============================================================================
 function updateUI() {
-  door = indoors ? null : pickDoor();
-  const sx = outside?.x ?? player.x,
-    sy = outside?.y ?? player.y;
+  const { x: sx, y: sy } = Mundo.lugar();
   let best = Infinity,
     street = 'Margem do bairro';
   for (const o of roads) {
@@ -1500,32 +1813,45 @@ function updateUI() {
       street = o.name;
     }
   }
-  if (!indoors) {
-    const preferred = /Salinas de Mossor|Agostinho Alves Marinho/.test(street) ? -1 : 1;
-    setBearing(manualBearing ?? preferred);
-  }
   $('street').textContent = indoors ? 'Interior · ' + street : street;
-  $('state').textContent = indoors ? 'Em abrigo' : Zumbis.estadoHUD() || 'Em exploração';
+  const carro = Mundo.carro();
+  $('state').textContent = indoors
+    ? Mundo.porta(indoors.id).trancada
+      ? 'Em abrigo · porta trancada'
+      : 'Em abrigo'
+    : Zumbis.estadoHUD() || (carro ? 'No carro' : 'Em exploração');
+  $('hora').textContent = Luz.relogio();
+  $('norte').textContent = 'N ' + '↑←↓→'[giro];
+  $('painelCarro').hidden = !carro;
+  if (carro) {
+    $('vel').textContent = Math.round(Math.abs(carro.v) * 3.6);
+    $('motor').textContent = carro.quebrado || carro.vida <= 0 ? 'NÃO PEGA' : Math.round(carro.vida) + '%';
+    $('puxando').textContent =
+      carro.reboque === null
+        ? ''
+        : Veiculos.lista[carro.reboque].type === 'carroca'
+          ? 'Puxando a carroça'
+          : 'Guinchando um carro';
+  }
   $('health').innerHTML = Array.from(
     { length: 8 },
     (_, i) => '<i class="' + (health <= i * 12.5 ? 'off' : '') + '"></i>',
   ).join('');
-  const label = indoors
-    ? player.y > room.h - 1.5 && Math.abs(player.x - room.w * 0.35) < 1.8
-      ? 'Sair pela porta'
-      : ''
-    : door
-      ? 'Entrar no imóvel'
-      : '';
-  if ($('action').dataset.label !== label) {
-    $('action').dataset.label = label;
-    $('action').replaceChildren();
-    if (label) {
-      const btn = document.createElement('button');
-      btn.textContent = '[E] ' + label;
-      btn.onclick = interact;
-      $('action').append(btn);
-    }
+  const lista = Mundo.acoes(),
+    chave = lista.map((a) => a.tecla + a.texto).join('|');
+  if ($('action').dataset.label !== chave) {
+    $('action').dataset.label = chave;
+    $('action').replaceChildren(
+      ...lista.map((a) => {
+        const btn = document.createElement('button');
+        btn.textContent = '[' + a.tecla + '] ' + a.texto;
+        btn.onclick = () => {
+          Mundo.usar(a.tecla.toLowerCase());
+          btn.blur();
+        };
+        return btn;
+      }),
+    );
   }
   drawMap($('mini'), false);
 }
@@ -1535,87 +1861,132 @@ function updateUI() {
 // Chão, sombras, objetos ordenados por profundidade (casas, árvores, carros,
 // zumbis, outros jogadores), silhueta atrás das casas, lanterna e brilho final.
 // ============================================================================
+const folhaSombra = surface(1, 1),
+  fs = folhaSombra.getContext('2d');
 function renderOutside() {
   const W = screenCanvas.width,
     H = screenCanvas.height,
-    s = zoom,
-    ox = Math.round(W / 2 - bearing * cx * s),
-    oy = Math.round(H * 0.53 - bearing * cy * Y * s);
+    carro = Mundo.carro(),
+    // de carro a câmera abre um pouco conforme a velocidade
+    s = (zoom / Graficos.v.escala) * (1 - abertura),
+    [vx, vy] = vista(cx, cy),
+    treme = Veiculos.sacudida * 7,
+    ox = Math.round(W / 2 - vx * s + (Math.random() - 0.5) * treme),
+    oy = Math.round(H * 0.53 - vy * Y * s + (Math.random() - 0.5) * treme);
   const b = [-ox / s - 4, -oy / s / Y - 6, (W - ox) / s + 4, (H - oy) / s / Y + 48];
   g.setTransform(s, 0, 0, s, ox, oy);
   g.imageSmoothingEnabled = false;
-  const worldBox = bearing === 1 ? b : [-b[2], -b[3], -b[0], -b[1]];
+  const worldBox = box([paraMundo(b[0], b[1]), paraMundo(b[2], b[3])]),
+    naTela = (o) => o.x > worldBox[0] && o.x < worldBox[2] && o.y > worldBox[1] && o.y < worldBox[3];
+  // desenhar texturas novas custa caro: poucas por quadro, o resto espera o próximo
+  const limite = performance.now() + 9;
+  const [m00, m10] = vista(1, 0),
+    [m01, m11] = vista(0, 1);
   g.save();
-  g.scale(bearing, bearing);
-  for (let i = Math.floor(worldBox[0] / TILE); i <= Math.floor(worldBox[2] / TILE); i++)
-    for (let j = Math.floor(worldBox[1] / TILE); j <= Math.floor(worldBox[3] / TILE); j++)
-      g.drawImage(groundTile(i, j), i * TILE, j * TILE * Y, TILE + 0.04, TILE * Y + 0.04);
+  g.transform(m00, m10 * Y, m01, m11 * Y, 0, 0);
+  const chao = box([paraMundo(b[0], b[1]), paraMundo(b[2], b[3] - 40)]);
+  for (let i = Math.floor(chao[0] / TILE); i <= Math.floor(chao[2] / TILE); i++)
+    for (let j = Math.floor(chao[1] / TILE); j <= Math.floor(chao[3] / TILE); j++)
+      if (tileCache.has(i + ',' + j) || performance.now() < limite)
+        g.drawImage(groundTile(i, j), i * TILE, j * TILE, TILE + 0.04, TILE + 0.04);
+      else rect(g, i * TILE, j * TILE, TILE + 0.04, TILE + 0.04, '#666a4d');
   g.restore();
   const items = nearby(worldBox).map(viewObject);
-  for (const o of items) shadow(g, o);
-  player.depth = player.y;
-  const viewedPlayer = viewObject(player);
-  items.push(viewedPlayer);
-  for (const o of infected)
-    if (o.x > worldBox[0] && o.x < worldBox[2] && o.y > worldBox[1] && o.y < worldBox[3])
-      items.push(viewObject(o));
-  if (window.onlineActors)
-    for (const o of onlineActors())
-      if (o.x > worldBox[0] && o.x < worldBox[2] && o.y > worldBox[1] && o.y < worldBox[3])
-        items.push(viewObject(o));
-  let hidden = false;
-  for (const o of items.sort((a, b) => a.depth - b.depth)) {
-    if (o.type === 'house') {
-      const a = houseSprite(o);
-      if (
-        viewedPlayer.y < o.b[3] &&
-        viewedPlayer.y > o.b[1] - o.h / Y &&
-        viewedPlayer.x > o.b[0] - 1 &&
-        viewedPlayer.x < o.b[2] + 1
-      ) {
-        g.globalAlpha = 0.57;
-        hidden = true;
+  for (const o of Mundo.cargas) if (o.on && naTela(o)) items.push(viewObject(o));
+  const eu = viewObject(player);
+  if (!carro) items.push(eu);
+  for (const o of infected) if (o.casa === null && naTela(o)) items.push(viewObject(o));
+  if (window.onlineActors) for (const o of onlineActors()) if (naTela(o)) items.push(viewObject(o));
+
+  // sombras do sol (ou da lua), numa folha com metade da resolução
+  if (Graficos.v.sombras) {
+    const sol = Luz.sol();
+    if (sol.forca > 0.02) {
+      const w = Math.ceil(W / 2),
+        h = Math.ceil(H / 2);
+      if (folhaSombra.width !== w || folhaSombra.height !== h) {
+        folhaSombra.width = w;
+        folhaSombra.height = h;
       }
-      g.drawImage(a.s, a.x, a.y, a.s.width / unit, a.s.height / unit);
+      fs.setTransform(1, 0, 0, 1, 0, 0);
+      fs.clearRect(0, 0, w, h);
+      fs.setTransform(s / 2, 0, 0, s / 2, ox / 2, oy / 2);
+      fs.fillStyle = '#141d2c';
+      for (const o of items) if (!(o.type === 'zombie' && o.estado === 'morto')) shadow(fs, o, sol);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = sol.forca;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(folhaSombra, 0, 0, w * 2, h * 2);
+      g.imageSmoothingEnabled = false;
       g.globalAlpha = 1;
-    } else if (o.type === 'tree') tree(g, o);
-    else if (o.type === 'pole') pole(g, o);
-    else if (o.type === 'car') car(g, o);
+      g.setTransform(s, 0, 0, s, ox, oy);
+    }
+  }
+
+  const foco = carro ? viewObject(carro) : eu;
+  let hidden = false;
+  items.sort((a, b) => a.depth - b.depth);
+  for (const o of items) {
+    if (o.type === 'house') {
+      if (foco.y < o.b[3] && foco.y > o.b[1] - o.h / Y && foco.x > o.b[0] - 1 && foco.x < o.b[2] + 1) {
+        g.globalAlpha = 0.5;
+        hidden = o.oculta = true;
+      } else o.oculta = false;
+      if (sprites.has(o.id) || performance.now() < limite) {
+        const a = houseSprite(o);
+        g.drawImage(a.s, a.x, a.y, a.s.width / a.u, a.s.height / a.u);
+      } else casaSimples(g, o);
+      if (Mundo.porta(o.id).luz && Luz.escuro() > 0.12) Luz.janelas(g, o, '#ffd685');
+      if (zoom > 13) desenharPorta(g, houses[o.id]);
+      g.globalAlpha = 1;
+    } else if (o.type === 'tree') {
+      // copa na frente do sobrevivente fica transparente
+      const tampa = Math.abs(o.x - foco.x) < 3.2 && o.y > foco.y && (o.y - foco.y) * Y < 7;
+      if (tampa) g.globalAlpha = 0.4;
+      tree(g, o);
+      g.globalAlpha = 1;
+    } else if (o.type === 'pole') pole(g, o);
+    else if (o.type === 'car') {
+      car(g, o);
+      Veiculos.reboqueLinha(g, o);
+    } else if (o.type === 'carroca') Veiculos.desenharCarroca(g, o);
+    else if (o.type === 'carga') volume(g, o.tipo, o.x, o.y * Y, 0.6);
     else if (o.type === 'zombie') Zumbis.desenhar(g, o);
     else person(g, o);
   }
   if (hidden) {
     g.globalAlpha = 0.42;
-    person(g, viewedPlayer);
+    if (carro) car(g, foco);
+    else person(g, eu);
     g.globalAlpha = 1;
   }
-  const px = viewedPlayer.x,
-    py = viewedPlayer.y * Y;
-  line(
-    g,
-    [
-      [px - 0.65, py + 0.17],
-      [px, py + 0.43],
-      [px + 0.65, py + 0.17],
-    ],
-    '#f1cf85',
-    0.13,
-  );
-  if (light) {
-    const x = px + face[0] * 3,
-      y = py + face[1] * 1.8;
-    let glow = g.createRadialGradient(x, y, 0, x, y, 5);
-    glow.addColorStop(0, '#ffdf8f66');
-    glow.addColorStop(1, '#ffe4a200');
-    rect(g, x - 5, y - 5, 10, 10, glow);
+  Luz.rua({ W, H, s, ox, oy, items, b, worldBox });
+  g.setTransform(s, 0, 0, s, ox, oy);
+  if (!carro) {
+    const px = eu.x,
+      py = eu.y * Y;
+    line(
+      g,
+      [
+        [px - 0.5, py + 0.17],
+        [px, py + 0.38],
+        [px + 0.5, py + 0.17],
+      ],
+      '#f1cf85',
+      0.1,
+    );
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  const glow = g.createLinearGradient(0, H, W, 0);
-  glow.addColorStop(0, '#27334825');
-  glow.addColorStop(0.7, '#dca75612');
-  glow.addColorStop(1, '#ffe0a226');
-  rect(g, 0, 0, W, H, glow);
-  if (window.onlineDraw) onlineDraw(g, ox, oy, s);
+  if (window.onlineDraw)
+    onlineDraw(
+      g,
+      (x, y) => {
+        const [a, d] = vista(x, y);
+        return [ox + a * s, oy + d * Y * s];
+      },
+      s,
+      null,
+    );
 }
 
 // ============================================================================
@@ -1640,6 +2011,8 @@ function move(dx, dy) {
 // PAINEL (PAUSA, MAPA E DERROTA)
 // Abre e fecha o diálogo central: pausa (Esc), mapa (M) ou "você foi alcançado".
 // ============================================================================
+// No online o mundo não para: abrir a pausa ou o mapa só solta as teclas.
+const pausado = () => ($('menu').open || $('panel').open) && Mundo.papel === 'offline';
 function panel(mode) {
   if ($('panel').open) {
     $('panel').close();
@@ -1649,12 +2022,15 @@ function panel(mode) {
   $('panelTitle').textContent =
     mode === 'map' ? 'Mapa de Vila Itaim' : mode === 'lost' ? 'Você foi alcançado' : 'Exploração pausada';
   $('atlas').hidden = mode !== 'map';
+  $('opcoes').hidden = mode !== 'pause';
   $('panelText').textContent =
     mode === 'map'
       ? 'Selecione um destino para explorar. A fachada do nº 141 é aproximada a partir do panorama em frente ao endereço. O ponto âmbar indica sua posição.'
       : mode === 'lost'
         ? 'O próximo percurso começa na Rua Abacatuaja.'
-        : 'Use as setas ou WASD para andar. Aproxime-se de uma fachada para entrar. A soleira âmbar marca a saída do imóvel.';
+        : Mundo.papel === 'offline'
+          ? 'O jogo está parado. Aqui dá para ajustar os gráficos se estiver travando.'
+          : 'No online o jogo continua rodando enquanto esta janela está aberta. Cuidado.';
   $('trips').hidden = mode !== 'map';
   if (mode === 'map') drawMap($('atlas'), true);
   $('panel').showModal();
@@ -1665,24 +2041,28 @@ $('resume').onclick = $('close').onclick = () => $('panel').close();
 
 // ============================================================================
 // CONTROLES
-// Teclado (WASD, Shift, E, F, R, M, Esc, Espaço), zoom no mouse e botões de toque.
+// Teclado (WASD, Shift, E, F, R, M, Esc, Espaço e as ações do mundo.js), zoom no mouse e botões de toque.
 // ============================================================================
+const ZOOM = { min: 9, max: 64 };
+let zoomAlvo = zoom;
 addEventListener('keydown', (e) => {
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'escape'].includes(k)) e.preventDefault();
   if (!e.repeat) {
+    if ($('menu').open) return;
     if (k === 'm') panel('map');
     if (k === 'escape') panel('pause');
-    if (k === 'e') interact();
-    if (k === 'f') light = !light;
-    if (k === ' ') Zumbis.socar();
-    if (k === 'r' && !indoors) {
-      manualBearing = -bearing;
-      setBearing(manualBearing);
+    if ($('panel').open) return;
+    if (k === 'f') {
+      light = !light;
+      Som.tocar('interruptor');
     }
+    if (k === ' ') Zumbis.socar();
+    if (k === 'r' && !indoors) girarCamera(giro + 1);
+    if ('ecxlghqz'.includes(k)) Mundo.usar(k);
   }
-  if (!$('panel').open) keys.add(k);
+  if (!$('panel').open && !$('menu').open) keys.add(k);
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -1690,7 +2070,9 @@ screenCanvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    zoom = Math.max(4, Math.min(15, zoom - Math.sign(e.deltaY)));
+    // cada "clique" da roda muda uns 12%; no touchpad acompanha o dedo
+    const passos = Math.max(-3, Math.min(3, (e.deltaY * (e.deltaMode === 1 ? 33 : 1)) / 100));
+    zoomAlvo = Math.max(ZOOM.min, Math.min(ZOOM.max, zoomAlvo * Math.exp(-passos * 0.12)));
   },
   { passive: false },
 );
@@ -1707,53 +2089,104 @@ for (const btn of document.querySelectorAll('[data-dir]')) {
 // A cada quadro: lê as teclas, move o sobrevivente, atualiza a câmera e os zumbis,
 // trata a derrota e desenha o bairro (ou o interior da casa).
 // ============================================================================
+function mover(dt) {
+  const axis = (a, b) => Number(a.some((k) => keys.has(k))) - Number(b.some((k) => keys.has(k)));
+  let dx = axis(['d', 'arrowright'], ['a', 'arrowleft']),
+    dy = axis(['s', 'arrowdown'], ['w', 'arrowup']);
+  const carro = Mundo.carro();
+  if (carro) {
+    // sentado: o boneco vai junto com o carro
+    if (dx || dy) started = true;
+    moving = false;
+    player.x = carro.x;
+    player.y = carro.y;
+    face = vista(carro.dx, carro.dy);
+    return;
+  }
+  moving = !!(dx || dy);
+  if (!moving) return;
+  started = true;
+  const len = Math.hypot(dx, dy),
+    peso = Mundo.maos.has(Mundo.meuId) ? 0.78 : 1, // carregando algo anda mais devagar
+    speed = (keys.has('shift') ? 5.6 : 3.1) * peso;
+  face = [dx / len, dy / len];
+  if (indoors) [dx, dy] = [(dx + dy) / Math.SQRT2, (dy - dx) / Math.SQRT2];
+  else [dx, dy] = paraMundo(dx, dy);
+  move((dx / len) * dt * speed, (dy / len) * dt * speed);
+  step += dt * speed * 4;
+}
+// Um passo do jogo inteiro (também roda sem desenhar quando a aba do host está escondida).
+function passo(dt) {
+  time += dt;
+  mover(dt);
+  Veiculos.atualizar(dt);
+  const carro = Mundo.carro();
+  if (carro) {
+    player.x = carro.x;
+    player.y = carro.y;
+  }
+  contact = Math.max(0, contact - dt);
+  Zumbis.atualizar(dt);
+  Mundo.atualizar(dt);
+  if (health <= 0) derrota();
+}
+function derrota() {
+  if (Mundo.carro()) Mundo.pedir({ k: 'sair' });
+  if (Mundo.maos.has(Mundo.meuId)) Mundo.pedir({ k: 'largar', x: Mundo.lugar().x, y: Mundo.lugar().y });
+  health = 100;
+  indoors = outside = null;
+  player.x = cx = start[0];
+  player.y = cy = start[1];
+  if (Mundo.papel === 'offline') {
+    started = false;
+    Zumbis.reiniciar();
+  }
+  if (!$('panel').open) panel('lost');
+}
+let desenhado = 0,
+  quadros = 0,
+  fpsT = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  const max = Graficos.v.fps;
+  if (max && now - desenhado < 1000 / max - 3) return;
+  desenhado = now;
   const dt = Math.min(0.05, (now - last) / 1000);
+  if (now - fpsT > 1000) {
+    const fps = Math.round((quadros * 1000) / (now - fpsT));
+    $('fps').hidden = !Graficos.v.mostrarFps;
+    $('fps').textContent = fps + ' FPS';
+    fpsMedido = fps;
+    quadros = 0;
+    fpsT = now;
+  }
+  quadros++;
   last = now;
-  if (!$('panel').open) {
-    time += dt;
-    const axis = (a, b) => Number(a.some((k) => keys.has(k))) - Number(b.some((k) => keys.has(k)));
-    let dx = axis(['d', 'arrowright'], ['a', 'arrowleft']),
-      dy = axis(['s', 'arrowdown'], ['w', 'arrowup']);
-    moving = !!(dx || dy);
-    if (moving) {
-      started = true;
-      const len = Math.hypot(dx, dy),
-        speed = keys.has('shift') ? 5.6 : 3.1;
-      face = [dx / len, dy / len];
-      if (indoors) {
-        const a = (dx + dy) / Math.SQRT2,
-          b = (dy - dx) / Math.SQRT2;
-        dx = a;
-        dy = b;
-      }
-      const direction = indoors ? 1 : bearing;
-      move(((direction * dx) / len) * dt * speed, ((direction * dy) / len) * dt * speed);
-      step += dt * speed * 4;
-    }
-    if (!indoors) {
-      cx += (player.x - cx) * Math.min(1, dt * 9);
-      cy += (player.y - cy) * Math.min(1, dt * 9);
-      contact = Math.max(0, contact - dt);
-      Zumbis.atualizar(dt);
-      if (health <= 0) {
-        health = 100;
-        started = false;
-        player.x = cx = start[0];
-        player.y = cy = start[1];
-        Zumbis.reiniciar();
-        panel('lost');
-      }
+  if (!pausado()) {
+    passo(dt);
+    zoom += (zoomAlvo - zoom) * Math.min(1, dt * 12);
+    if (indoors) renderRoom(g);
+    else {
+      const carro = Mundo.carro(),
+        v = carro ? Math.hypot(carro.v, carro.lat) : 0,
+        frente = carro ? carro.v * 0.35 : 0;
+      abertura += (Math.min(0.28, v / 70) - abertura) * Math.min(1, dt * 1.5);
+      cx += (player.x + (carro ? carro.dx * frente : 0) - cx) * Math.min(1, dt * (carro ? 5 : 9));
+      cy += (player.y + (carro ? carro.dy * frente : 0) - cy) * Math.min(1, dt * (carro ? 5 : 9));
       renderOutside();
-    } else renderRoom(g);
+    }
     elapsedUI += dt;
     if (elapsedUI > 0.2) {
       updateUI();
       elapsedUI = 0;
     }
+  } else if (redesenhar) {
+    if (indoors) renderRoom(g);
+    else renderOutside();
   }
-  requestAnimationFrame(frame);
+  redesenhar = false;
 }
+let fpsMedido = 60;
 
 // ============================================================================
 // INÍCIO DO JOGO
@@ -1763,29 +2196,29 @@ for (const spot of tours) {
   const btn = document.createElement('button');
   btn.textContent = spot.name;
   btn.onclick = () => {
+    if (Mundo.carro()) Mundo.pedir({ k: 'sair' });
     indoors = null;
     outside = null;
-    manualBearing = null;
     const road = roads.find((o) => o.name.includes(spot.road) && nearest(o.p, spot.x, spot.y).d < 16);
     const point = road ? nearest(road.p, spot.x, spot.y).point : [spot.x, spot.y];
     player.x = cx = point[0];
     player.y = cy = point[1];
     started = false;
     contact = 0;
-    setBearing(-1);
+    girarCamera(2);
     $('panel').close();
     updateUI();
   };
   $('trips').append(btn);
 }
-zoom = 10;
+Mundo.iniciar();
 updateUI();
 requestAnimationFrame(frame);
 
 // ============================================================================
 // MARCOS DO BAIRRO
 // Fachadas desenhadas a partir dos panoramas: Paróquia São José Operário (arcos,
-// escadaria, palmeiras) e a garagem da Rua Salinas. Aparecem com a câmera virada.
+// escadaria, palmeiras) e a garagem da Rua Salinas. Aparecem quando a frente está à vista.
 // ============================================================================
 function landmark(c, o) {
   const church = o.id === 5767,
@@ -1796,7 +2229,10 @@ function landmark(c, o) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]),
     dx = (b[0] - a[0]) / len,
     dy = (b[1] - a[1]) / len;
-  const pt = (u, v, h = 0) => [-(a[0] + dx * u - dy * v), -(a[1] + dy * u + dx * v) * Y - h];
+  const pt = (u, v, h = 0) => {
+    const [x, y] = vista(a[0] + dx * u - dy * v, a[1] + dy * u + dx * v);
+    return [x, y * Y - h];
+  };
   const panel = (pts, col) =>
     polygon(
       c,

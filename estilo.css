@@ -389,3 +389,255 @@ dialog p {
   padding: 6px 8px;
   font-size: 11px;
 }
+
+/* ======================================================================
+   HORA, FPS, AVISOS E PAINEL DO CARRO
+   ====================================================================== */
+.location #hora,
+.location #fps {
+  margin-top: 5px;
+  color: #e2c382;
+}
+.location #fps {
+  color: #bdd28a;
+}
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: max-content;
+  max-width: 56%;
+}
+.aviso {
+  position: absolute;
+  left: 50%;
+  top: 17%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  max-width: 70%;
+  background: #16211dea;
+  border-left: 3px solid #d7ba79;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.aviso:empty {
+  display: none;
+}
+.painelCarro {
+  position: absolute;
+  right: 3%;
+  bottom: 4%;
+  min-width: 128px;
+  padding: 10px 16px;
+  background: #16211dea;
+  border-right: 3px solid #d7ba79;
+  text-align: right;
+  pointer-events: none;
+}
+.painelCarro p {
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: #c6c8b9;
+}
+.painelCarro b {
+  font:
+    900 38px/1 Impact,
+    'Arial Narrow',
+    sans-serif;
+  color: #e7e6d7;
+}
+.painelCarro small {
+  display: block;
+  color: #e2c382;
+}
+.painelCarro[hidden] {
+  display: none;
+}
+
+/* ======================================================================
+   OPÇÕES DE GRÁFICOS — na pausa (Esc) e no menu inicial
+   ====================================================================== */
+.opcoes:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 18px;
+  margin: 12px 0 16px;
+}
+.opcoes label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.opcoes select {
+  min-width: 112px;
+  padding: 6px 8px;
+  background: #101512;
+  border: 1px solid #58604e;
+  color: #e7e6d7;
+  font: inherit;
+}
+.panelBotoes {
+  display: flex;
+  gap: 8px;
+}
+#irMenu {
+  border: 1px solid #58604e;
+  background: #1c2520;
+  color: #d9d6c0;
+  padding: 9px 15px;
+}
+
+/* ======================================================================
+   TELA INICIAL — apelido, personagens e modos de jogo
+   ====================================================================== */
+#menu {
+  width: min(760px, 94vw);
+  padding: 26px 30px 22px;
+}
+#menu::backdrop {
+  background: #0a130fb8;
+  backdrop-filter: blur(2px);
+}
+#menu.ocupado section {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.menuTopo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.menuTopo .mark {
+  width: 44px;
+  height: 38px;
+}
+.menuTopo strong {
+  display: block;
+  font:
+    900 44px/0.95 Impact,
+    'Arial Narrow',
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.menuTopo small,
+.rotulo,
+.campo {
+  color: #d7ba79;
+}
+#menu .rotulo,
+.campo {
+  margin: 14px 0 6px;
+  font-size: 12px;
+}
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.campo input {
+  padding: 10px 12px;
+  background: #101512;
+  border: 1px solid #58604e;
+  color: #e7e6d7;
+  font:
+    15px Consolas,
+    monospace;
+}
+#personagens {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.carta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 2px 8px;
+  background: #202b25;
+  border: 1px solid #434c3f;
+  color: #c6c8b9;
+  font-size: 11px;
+  min-width: 0;
+}
+.carta canvas {
+  width: 100%;
+  max-width: 96px;
+}
+.carta.escolhido {
+  background: #34402f;
+  border-color: #d7ba79;
+  color: #f2e6c4;
+}
+.menuBotoes {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+#pag-inicio .menuBotoes {
+  grid-template-columns: 1fr 1fr;
+}
+#pag-inicio .menuBotoes button:last-child {
+  grid-column: 1 / -1;
+}
+.menuBotoes button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 15px;
+  background: #1f2923;
+  border: 1px solid #58604e;
+  color: #e7e6d7;
+  text-align: left;
+}
+.menuBotoes button.forte {
+  background: #2b382c;
+  border-color: #bcb48a;
+}
+.menuBotoes button[hidden] {
+  display: none;
+}
+.menuBotoes button:hover,
+.carta:hover {
+  border-color: #e8bf68;
+}
+#menu button:focus-visible,
+#panel button:focus-visible,
+#menu input:focus-visible,
+.opcoes select:focus-visible {
+  outline: 2px solid #e8bf68;
+  outline-offset: 2px;
+}
+.menuBotoes span {
+  font-size: 11px;
+  color: #afb5a3;
+}
+.menuBotoes.lado {
+  grid-template-columns: 1fr 1fr;
+}
+#menuAviso {
+  min-height: 1.4em;
+  margin: 12px 0 0;
+  color: #bdd28a;
+}
+#menuAviso.ruim {
+  color: #e0866c;
+}
+@media (max-width: 620px) {
+  #menu {
+    padding: 16px;
+  }
+  #personagens {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #pag-inicio .menuBotoes,
+  .opcoes:not([hidden]) {
+    grid-template-columns: 1fr;
+  }
+}
