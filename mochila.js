@@ -16,11 +16,11 @@ const Mochila = (() => {
       texto: 'Acerta de longe, mas o barulho atrai os infectados. Usa munição.',
       arma: { dano: 50, alcance: 24, espera: 0.34, barulho: 32, fogo: true, pente: 6 },
     },
-    lanterna: { pilha: 1, texto: 'Aperte F para ligar. De noite ilumina, mas chama atenção.', segura: true },
+    lanterna: { pilha: 1, texto: 'De noite ilumina, mas chama atenção.', segura: true },
     agua: { pilha: 4, texto: 'Recupera 15 de vida.', cura: 15 },
     curativo: { pilha: 5, texto: 'Recupera 30 de vida.', cura: 30 },
     comida: { pilha: 4, texto: 'Recupera 20 de vida.', cura: 20 },
-    municao: { pilha: 36, texto: 'Balas da pistola. Aperte R para recarregar.' },
+    municao: { pilha: 36, texto: 'Balas da pistola. Recarregue antes de precisar.' },
     mochila: { pilha: 1, texto: 'Vista para ganhar mais 6 espaços.' },
     pregos: {
       pilha: 1,
@@ -217,7 +217,7 @@ const Mochila = (() => {
     if (pente <= 0) {
       Som.tocar('interruptor');
       if (quantos('municao')) recarregar();
-      else aviso('Sem munição. Aperte 1 para o bastão.');
+      else aviso(Toque.dica('Sem munição. Aperte 1 para o bastão.', 'Sem munição. Troque de arma.'));
       return false;
     }
     pente--;

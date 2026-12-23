@@ -333,7 +333,9 @@ if (!Cena.ok) $('semGL').hidden = false;
 // HUD
 // ============================================================================
 const ICONES = [
-  [/^Descer|^Dirigir|carona/, 'carro'],
+  [/^Descer/, 'descer'],
+  [/^Dirigir/, 'volante'],
+  [/carona/, 'carro'],
   [/farol/, 'farol'],
   [/Buzinar/, 'buzina'],
   [/luz/, 'luz'],
@@ -432,10 +434,11 @@ function move(dx, dy) {
   if (pode(player.x + dx, player.y)) player.x += dx;
   if (pode(player.x, player.y + dy)) player.y += dy;
 }
+const correndo = () => keys.has('shift') || Toque.correndo();
 function mover(dt) {
   const axis = (a, b) => Number(a.some((k) => keys.has(k))) - Number(b.some((k) => keys.has(k)));
-  const dx = axis(['d', 'arrowright'], ['a', 'arrowleft']),
-    dy = axis(['s', 'arrowdown'], ['w', 'arrowup']),
+  const dx = axis(['d', 'arrowright'], ['a', 'arrowleft']) || Toque.andar.x,
+    dy = axis(['s', 'arrowdown'], ['w', 'arrowup']) || Toque.andar.y,
     carro = Mundo.carro();
   if (carro) {
     // sentado: o boneco vai junto com o carro
@@ -456,7 +459,8 @@ function mover(dt) {
     vx = (c * dx - s * dy) / len,
     vy = (s * dx + c * dy) / len,
     peso = Mundo.maos.has(Mundo.meuId) ? 0.78 : 1, // carregando algo anda mais devagar
-    speed = (keys.has('shift') ? 5.6 : 3.1) * peso;
+    // no direcional do celular, empurrar pouco anda devagar
+    speed = (correndo() ? 5.6 : 3.1) * peso * Math.max(0.4, Math.min(1, len));
   if (!Mochila.mirando) face = [vx, vy];
   move(vx * dt * speed, vy * dt * speed);
   step += dt * speed * 2.6;
@@ -622,14 +626,6 @@ for (const [id, k] of [
     girarCamera((k * Math.PI) / 4);
     $(id).blur();
   };
-for (const btn of document.querySelectorAll('[data-dir]')) {
-  btn.onpointerdown = (e) => {
-    btn.setPointerCapture(e.pointerId);
-    keys.add(btn.dataset.dir);
-  };
-  btn.onpointerup = btn.onpointercancel = () => keys.delete(btn.dataset.dir);
-}
-$('toqueAtacar').onclick = () => Zumbis.socar();
 
 // ============================================================================
 // CENA
@@ -775,7 +771,7 @@ function euDesenhado() {
     fy: olhar.fy,
     pers: meuPersonagem,
     moving,
-    run: keys.has('shift'),
+    run: correndo(),
     ph: step,
     arma: Mochila.mao,
     golpe: Zumbis.golpe,
@@ -925,6 +921,7 @@ function frame(now) {
     render(dt);
     return;
   }
+  Toque.atualizar();
   passo(dt);
   zoom += (zoomAlvo - zoom) * Math.min(1, dt * 12);
   const carro = Mundo.carro(),

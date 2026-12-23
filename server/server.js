@@ -69,6 +69,8 @@ const PUBLIC = [
   'cidade.js',
   'cena.js',
   'mochila.js',
+  'toque.js',
+  'toque.css',
   'interface',
   'sprites',
   'som.js',

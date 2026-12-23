@@ -78,60 +78,87 @@ h3 {
   flex: none;
   width: 20px;
   height: 20px;
-  background: url(interface/icones.png) 0 0 / 1700% 100%;
+  background: url(interface/icones.png) calc(var(--n) * 100% / 25) 0 / 2600% 100%;
   image-rendering: pixelated;
 }
 /* ordem da lista ICONES do tools/sprites.py */
 .ic-carro {
-  background-position-x: 0%;
+  --n: 0;
 }
 .ic-farol {
-  background-position-x: calc(100% / 16);
+  --n: 1;
 }
 .ic-buzina {
-  background-position-x: calc(200% / 16);
+  --n: 2;
 }
 .ic-voz {
-  background-position-x: calc(300% / 16);
+  --n: 3;
 }
 .ic-online {
-  background-position-x: calc(400% / 16);
+  --n: 4;
 }
 .ic-porta {
-  background-position-x: calc(500% / 16);
+  --n: 5;
 }
 .ic-mapa {
-  background-position-x: calc(600% / 16);
+  --n: 6;
 }
 .ic-fechar {
-  background-position-x: calc(700% / 16);
+  --n: 7;
 }
 .ic-pausa {
-  background-position-x: calc(800% / 16);
+  --n: 8;
 }
 .ic-direita {
-  background-position-x: calc(900% / 16);
+  --n: 9;
 }
 .ic-luz {
-  background-position-x: calc(1000% / 16);
+  --n: 10;
 }
 .ic-cadeado {
-  background-position-x: calc(1100% / 16);
+  --n: 11;
 }
 .ic-gancho {
-  background-position-x: calc(1200% / 16);
+  --n: 12;
 }
 .ic-comida {
-  background-position-x: calc(1300% / 16);
+  --n: 13;
 }
 .ic-mao {
-  background-position-x: calc(1400% / 16);
+  --n: 14;
 }
 .ic-mochila {
-  background-position-x: calc(1500% / 16);
+  --n: 15;
 }
 .ic-arma {
-  background-position-x: calc(1600% / 16);
+  --n: 16;
+}
+.ic-correr {
+  --n: 17;
+}
+.ic-recarregar {
+  --n: 18;
+}
+.ic-lanterna {
+  --n: 19;
+}
+.ic-trocar {
+  --n: 20;
+}
+.ic-volante {
+  --n: 21;
+}
+.ic-descer {
+  --n: 22;
+}
+.ic-chat {
+  --n: 23;
+}
+.ic-telacheia {
+  --n: 24;
+}
+.ic-amigos {
+  --n: 25;
 }
 /* desenho de item da mochila (sprites/itens.png) */
 .icone {
@@ -247,9 +274,7 @@ main {
 .radar,
 .status,
 .action,
-.painelCarro,
-.touch,
-.toqueAtacar {
+.painelCarro {
   position: absolute;
 }
 
@@ -450,28 +475,6 @@ main {
   display: none;
 }
 
-/* Toque (celular) */
-.touch,
-.toqueAtacar {
-  display: none;
-}
-.touch {
-  bottom: 14px;
-  left: 14px;
-  text-align: center;
-  touch-action: none;
-}
-.touch button {
-  width: 50px;
-  height: 46px;
-  background: #18211ecc;
-  border: 1px solid var(--borda);
-}
-.toqueAtacar {
-  right: 16px;
-  bottom: 30px;
-}
-
 /* ======================================================================
    JANELAS: mochila, pausa, mapa, menu e login
    ====================================================================== */
@@ -528,6 +531,9 @@ h2 {
   max-height: 58vh;
   object-fit: contain;
   background: #202e26;
+}
+#atlas[hidden] {
+  display: none;
 }
 #trips:not([hidden]) {
   display: flex;
@@ -891,23 +897,6 @@ h2 {
 @media (max-width: 1180px) {
   footer kbd:nth-of-type(n + 9) {
     display: none;
-  }
-}
-@media (pointer: coarse) {
-  .touch {
-    display: block;
-  }
-  .toqueAtacar {
-    display: inline-flex;
-  }
-  .status {
-    bottom: 132px;
-  }
-  .action {
-    bottom: 34px;
-  }
-  .painelCarro {
-    bottom: 90px;
   }
 }
 @media (max-width: 760px) {

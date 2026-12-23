@@ -100,6 +100,7 @@ const Menu = (() => {
     keys.clear();
     pagina(p);
     if (!tela.open) tela.showModal();
+    if (Toque.ativo) document.activeElement?.blur(); // não abre o teclado do celular sozinho
   }
   function fechar() {
     Sala.cancelarBusca();
@@ -285,7 +286,12 @@ const Menu = (() => {
     if (tela.open || document.hidden) return;
     baixos = fpsMedido < 24 ? baixos + 1 : 0;
     if (baixos < 6 || Graficos.v.nivel === 'baixa') return;
-    Mundo.aviso('Está travando? Aperte Esc e baixe a Qualidade.');
+    Mundo.aviso(
+      Toque.dica(
+        'Está travando? Aperte Esc e baixe a Qualidade.',
+        'Está travando? Toque em pausa e baixe a Qualidade.',
+      ),
+    );
     clearInterval(vigia);
   }, 1000);
 

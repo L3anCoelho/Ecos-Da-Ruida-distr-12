@@ -3,7 +3,7 @@
 // conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
 // gráficos, portas, carros, guincho e carga; mochila, armas e montagem; e uma sala host + convidado (PeerJS local).
 // Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
-//      npm run test:browser -- base    (só uma parte: base, mundo, mochila ou sala)
+//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, sala ou celular)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -783,6 +783,227 @@ async function testarSala(URL) {
   encontro.close?.();
 }
 
+async function testarCelular(URL) {
+  const p = await newPage(),
+    pc = await newPage();
+  const tela = (width, height) =>
+    p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  await tela(780, 350);
+  await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }] });
+  for (const pg of [p, pc]) {
+    await pg.send('Page.navigate', { url: URL });
+    await pg.waitFor(
+      "typeof Menu !== 'undefined' && document.getElementById('street').textContent.length > 3",
+    );
+    await pg.eval(LEVE);
+    await pg.eval("for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 12; true");
+  }
+  await p.waitFor("document.documentElement.dataset.modo === 'pe'");
+  check(
+    'celular: controles ligam no toque e não no computador',
+    (await p.eval('Toque.ativo')) && !(await pc.eval('Toque.ativo')),
+  );
+
+  // dedos de verdade: vários ao mesmo tempo
+  const dedos = new Map();
+  const toca = (type) => p.send('Input.dispatchTouchEvent', { type, touchPoints: [...dedos.values()] });
+  const poe = async (id, x, y) => {
+    const novo = !dedos.has(id);
+    dedos.set(id, { x, y, id });
+    await toca(novo ? 'touchStart' : 'touchMove');
+  };
+  const tira = async (id) => {
+    // aqui o Chrome quer só o dedo que saiu
+    await p.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [dedos.get(id)] });
+    dedos.delete(id);
+  };
+  const meio = (sel) =>
+    p.eval(
+      `(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`,
+    );
+  const bate = async (sel, id = 9) => {
+    await poe(id, ...(await meio(sel)));
+    await sleep(60);
+    await tira(id);
+    await sleep(120);
+  };
+  // nada importante fica fora da tela nem um em cima do outro
+  const arrumado = () =>
+    p.eval(`(() => { const l = [...document.querySelectorAll('header .botao, .controles button, .direcional, #toqueVolante, .action .botao, .radar, .status, .painelCarro')]
+      .map(e => [e.id || e.className || e.textContent, e.getBoundingClientRect()]).filter(q => q[1].width);
+      const ruins = l.filter(([, b]) => b.x < 0 || b.y < 0 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5).map(q => q[0] + ' fora');
+      l.forEach(([a, m], i) => l.slice(i + 1).forEach(([b, n]) => { if (Math.min(m.right, n.right) - Math.max(m.x, n.x) > 5 && Math.min(m.bottom, n.bottom) - Math.max(m.y, n.y) > 5) ruins.push(a + ' x ' + b); }));
+      return ruins.join(', '); })()`);
+  await p.eval(
+    "Mochila.guardar('pistola', 1); Mochila.guardar('lanterna', 1); Mochila.guardar('municao', 12); Mochila.equipar('pistola'); true",
+  );
+  await sleep(400);
+  const telas = [];
+  for (const [w, h] of [
+    [780, 350],
+    [667, 331],
+    [390, 740],
+    [360, 640],
+  ]) {
+    await tela(w, h);
+    await sleep(350);
+    const r = await arrumado();
+    if (r) telas.push(`${w}x${h}: ${r}`);
+    await p.shot(`celular-pe-${w}x${h}`);
+  }
+  await tela(780, 350);
+  await sleep(300);
+  // direcional + atacar + correr com três dedos
+  await p.eval('window.P0 = [player.x, player.y]; true');
+  const [dx, dy] = await meio('.direcional');
+  await poe(1, dx, dy);
+  await poe(1, dx + 60, dy);
+  await sleep(700);
+  const andou = await p.eval('Math.hypot(player.x - P0[0], player.y - P0[1])');
+  check('celular: direcional anda', andou > 0.5, andou.toFixed(2) + ' m');
+  await poe(2, ...(await meio('#toqueAtacar')));
+  await sleep(300);
+  check('celular: atira andando', await p.eval('Mochila.pente < 6 && moving'));
+  await tira(2);
+  await bate('#toqueCorrer', 3);
+  check('celular: segundo dedo aperta um botão', await p.eval('correndo() && moving'));
+  await bate('#toqueRecarregar', 3);
+  check('celular: recarrega', await p.eval('Mochila.pente === 6'));
+  await tira(1);
+  await sleep(100);
+  check('celular: soltar o dedo para', await p.eval('!moving && Toque.andar.x === 0'));
+  await bate('#toqueCorrer');
+  await bate('#toqueLanterna');
+  check('celular: lanterna e correr desligam e ligam', await p.eval('light && !correndo()'));
+  await bate('#toqueTrocar');
+  check('celular: troca de arma', await p.eval("Mochila.mao === 'bastao'"));
+
+  // carro
+  await p.eval(`window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado && c.m.a < 2.4);
+    window.RUA = roads.filter(r => r.w > 7).map(r => { for (let i = 1; i < r.p.length; i++) { const a = r.p[i-1], b = r.p[i], l = Math.hypot(b[0]-a[0], b[1]-a[1]); if (l > 90) return [a, b, l]; } }).find(Boolean);
+    { const [a, b, l] = RUA, x = (b[0]-a[0])/l, y = (b[1]-a[1])/l; for (const o of Veiculos.lista) if (o !== C && Math.hypot(o.x - a[0], o.y - a[1]) < 130) { o.x = 5000; realocar(o); }
+      C.x = a[0] + x * 10; C.y = a[1] + y * 10; C.dx = x; C.dy = y; realocar(C); }
+    [player.x, player.y] = Veiculos.noMundo(C, 0, C.m.l + 0.6); updateUI(); true`);
+  await bate('.action .botao');
+  await p.waitFor("document.documentElement.dataset.modo === 'dirigindo'", 3000);
+  check('celular: toque em Dirigir entra no carro', await p.eval('Mundo.carro() === C'));
+  await p.waitFor("document.getElementById('nomeCarro').textContent", 2000);
+  for (const [w, h] of [
+    [667, 331],
+    [360, 640],
+    [390, 740],
+    [780, 350],
+  ]) {
+    await tela(w, h);
+    await sleep(350);
+    const r = await arrumado();
+    if (r) telas.push(`carro ${w}x${h}: ${r}`);
+    await p.shot(`celular-carro-${w}x${h}`);
+  }
+  check('celular: nada fora da tela nem sobreposto', !telas.length, telas.join(' | '));
+  await poe(1, ...(await meio('#toqueAcelerar')));
+  await sleep(1500);
+  const reto = await p.eval('[C.v, C.dx, C.dy]');
+  check('celular: pedal acelera', reto[0] > 2, (reto[0] * 3.6).toFixed(0) + ' km/h');
+  const [vx, vy] = await meio('#toqueVolante');
+  await poe(2, vx + 45, vy);
+  await sleep(500);
+  const curva = await p.eval(`C.dx * ${-reto[2]} + C.dy * ${reto[1]}`);
+  check('celular: volante vira para a direita', curva > 0.02, curva.toFixed(3));
+  await tira(2);
+  await tira(1);
+  const vel = await p.eval('C.v');
+  await poe(1, ...(await meio('#toqueFrear')));
+  await sleep(300);
+  check('celular: pedal freia', (await p.eval('C.v')) < vel - 1);
+  await tira(1);
+  await p.eval('C.v = 0; true');
+  await bate('.action .botao');
+  check('celular: desce do carro', await p.waitFor("document.documentElement.dataset.modo === 'pe'", 3000));
+
+  // janelas cabem e abrem no toque
+  const cabe = (id) =>
+    p.eval(
+      `(() => { const e = document.getElementById('${id}'), b = e.getBoundingClientRect(); return e.open && b.x >= 0 && b.y >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && e.scrollWidth <= e.clientWidth; })()`,
+    );
+  const janelas = [];
+  for (const [abre, id, fecha] of [
+    ['#abrirMochila', 'mochila', '#fecharMochila'],
+    ['#mapButton', 'panel', '#close'],
+    ['#pause', 'panel', '#close'],
+  ])
+    for (const t of [
+      [780, 350],
+      [360, 640],
+    ]) {
+      await tela(...t);
+      await sleep(200);
+      await bate(abre);
+      if (!(await cabe(id))) janelas.push(`${abre} ${t}`);
+      await p.shot(`celular-${abre.slice(1)}-${t[0]}`);
+      await bate(fecha);
+      if (await p.eval(`document.getElementById('${id}').open`)) janelas.push(`${abre} não fechou`);
+    }
+  await p.eval('Menu.abrir(); true');
+  for (const t of [
+    [360, 640],
+    [780, 350],
+  ]) {
+    await tela(...t);
+    await sleep(250);
+    if (!(await cabe('menu'))) janelas.push(`menu ${t}`);
+    await p.shot(`celular-menu-${t[0]}`);
+  }
+  await p.eval('Menu.fechar(); true');
+  check('celular: mochila, mapa, pausa e menu cabem na tela', !janelas.length, janelas.join(' | '));
+
+  // com um amigo no computador
+  await p.eval("__online.entrar('Celular', 'segredo1').then(() => true)");
+  await pc.eval("__online.entrar('Computador', 'segredo2').then(() => true)");
+  await p.waitFor('__online.remotes.size === 1');
+  await sleep(400);
+  await bate('#toqueChat');
+  check('celular: botão abre o chat', await p.eval('__online.chatOpen'));
+  await p.shot('celular-chat');
+  await p.send('Input.insertText', { text: 'oi do celular' });
+  await p.key('Enter', 'rawKeyDown');
+  await p.eval("document.querySelector('.chatForm')?.requestSubmit(); true");
+  check(
+    'celular: mensagem chega no computador',
+    await pc.waitFor("/oi do celular/.test(document.getElementById('onChat').textContent)", 4000),
+  );
+  await bate('#onlineBtn');
+  check('celular: botão Online mostra a lista', await p.eval("!document.getElementById('onPanel').hidden"));
+  await p.shot('celular-online');
+  await bate('.onVoice button');
+  await p.waitFor("!document.getElementById('toqueFalar').hidden", 5000);
+  await bate('#onlineBtn');
+  await poe(1, ...(await meio('#toqueFalar')));
+  await sleep(150);
+  const fala = await p.eval('__online.voice.stream.getAudioTracks()[0].enabled');
+  await tira(1);
+  await sleep(150);
+  check(
+    'celular: segurar o microfone fala',
+    fala && !(await p.eval('__online.voice.stream.getAudioTracks()[0].enabled')),
+  );
+  await bate('#toqueCorrer');
+  await poe(1, dx, dy);
+  await poe(1, dx - 60, dy);
+  check(
+    'celular: o computador vê o celular correndo',
+    await pc.waitFor("[...__online.remotes.values()][0].anim === 'run'", 4000),
+  );
+  await p.shot('celular-online-pe');
+  await tira(1);
+  check(
+    'sem erros no console (celular)',
+    p.errors.length === 0 && pc.errors.length === 0,
+    [...p.errors, ...pc.errors].slice(0, 3).join(' | '),
+  );
+}
+
 try {
   for (let i = 0; i < 100; i++) {
     try {
@@ -806,6 +1027,7 @@ try {
     faz('mundo') && testarMundo(URL),
     faz('mochila') && testarMochila(URL),
     faz('sala') && testarSala(URL),
+    faz('celular') && testarCelular(URL),
   ]);
 } catch (e) {
   check('execução sem exceções', false, e.message);

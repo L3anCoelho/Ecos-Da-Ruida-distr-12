@@ -228,7 +228,7 @@ const Zumbis = (() => {
     if (moving && started && !indoors && !Mundo.carro()) {
       passos -= dt;
       if (passos <= 0) {
-        const corre = keys.has('shift');
+        const corre = correndo();
         ruido(player.x, player.y, corre ? 7 : 2.2);
         Mundo.barulho(player.x, player.y, corre ? 7 : 2.2);
         passos = corre ? 0.35 : 0.6;
@@ -610,7 +610,7 @@ const Zumbis = (() => {
   function socar(mirou = false) {
     if (socoRec > 0 || Mundo.carro() || janelaAberta()) return null;
     if (Mundo.maos.has(Mundo.meuId)) {
-      Mundo.aviso('Largue a carga antes (Q).');
+      Mundo.aviso(Toque.dica('Largue a carga antes (Q).', 'Largue a carga antes.'));
       return null;
     }
     const arma = Mochila.armaAtual();

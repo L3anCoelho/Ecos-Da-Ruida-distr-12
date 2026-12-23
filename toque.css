@@ -1,0 +1,522 @@
+/* Várzea no celular: só vale com a classe "toque" na página (toque.js).
+   --u é o "pixel" dos controles: cresce em tela grande e encolhe em tela pequena. */
+.controles,
+.soToque {
+  display: none;
+}
+.toque {
+  --u: clamp(0.78px, 0.262vmin, 1.35px);
+  --topo: max(8px, env(safe-area-inset-top));
+  --base: max(12px, env(safe-area-inset-bottom));
+  --esq: max(12px, env(safe-area-inset-left));
+  --dir: max(12px, env(safe-area-inset-right));
+  overscroll-behavior: none;
+}
+.toque body {
+  height: 100dvh;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.toque kbd {
+  display: none;
+}
+
+/* ======================================================================
+   BOTÕES
+   ====================================================================== */
+.toque .controles {
+  display: contents;
+}
+.toque[data-modo='pe'] .volante,
+.toque[data-modo='dirigindo'] .pe,
+.toque[data-modo='carona'] .pe,
+.toque[data-modo='carona'] .volante {
+  display: none;
+}
+.controles button,
+.zonaAndar,
+#toqueVolante {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+.controles button[hidden] {
+  display: none;
+}
+.controles .redondo {
+  display: grid;
+  place-items: center;
+  width: calc(54 * var(--u));
+  height: calc(54 * var(--u));
+  background: url(interface/toque/botao.png) 0 0 / 100% 100%;
+}
+.controles .redondo.aceso,
+.controles .redondo:active {
+  background-image: url(interface/toque/botao-aceso.png);
+}
+.controles .grande {
+  width: calc(90 * var(--u));
+  height: calc(90 * var(--u));
+  background-image: url(interface/toque/atacar.png);
+}
+.controles .grande.aceso {
+  background-image: url(interface/toque/atacar-aceso.png);
+}
+.controles .redondo i {
+  width: calc(27 * var(--u));
+  height: calc(27 * var(--u));
+  pointer-events: none;
+}
+.controles .grande i {
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
+}
+.controles .grande .ic {
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+}
+
+/* a pé: direcional na esquerda, ataque na direita e o resto em volta dele */
+.zonaAndar {
+  left: 0;
+  bottom: 0;
+  width: 44%;
+  height: min(58%, calc(270 * var(--u)));
+}
+.direcional {
+  position: absolute;
+  left: calc(var(--esq) + 6 * var(--u));
+  bottom: calc(var(--base) + 8 * var(--u));
+  width: calc(136 * var(--u));
+  height: calc(136 * var(--u));
+  background: url(interface/toque/direcional.png) 0 0 / 100% 100%;
+  opacity: 0.9;
+  pointer-events: none;
+}
+#pino {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: calc(60 * var(--u));
+  height: calc(60 * var(--u));
+  background: url(interface/toque/pino.png) 0 0 / 100% 100%;
+}
+#toqueAtacar {
+  right: calc(var(--dir) + 6 * var(--u));
+  bottom: calc(var(--base) + 8 * var(--u));
+}
+#toqueCorrer {
+  right: calc(var(--dir) + 106 * var(--u));
+  bottom: calc(var(--base) + 4 * var(--u));
+}
+#toqueTrocar {
+  right: calc(var(--dir) + 92 * var(--u));
+  bottom: calc(var(--base) + 68 * var(--u));
+}
+#toqueLanterna {
+  right: calc(var(--dir) + 32 * var(--u));
+  bottom: calc(var(--base) + 104 * var(--u));
+}
+#toqueRecarregar {
+  right: calc(var(--dir) + 152 * var(--u));
+  bottom: calc(var(--base) + 54 * var(--u));
+}
+
+/* no carro: volante na esquerda, freio e acelerador na direita */
+#toqueVolante {
+  left: calc(var(--esq) + 4 * var(--u));
+  bottom: calc(var(--base) + 6 * var(--u));
+  width: calc(156 * var(--u));
+  height: calc(156 * var(--u));
+}
+#volante {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url(interface/toque/volante.png) 0 0 / 100% 100%;
+  transition: rotate 0.09s linear;
+  pointer-events: none;
+}
+.pedal {
+  background: none 0 0 / 100% 100%;
+}
+#toqueAcelerar {
+  right: calc(var(--dir) + 4 * var(--u));
+  bottom: calc(var(--base) + 6 * var(--u));
+  width: calc(78 * var(--u));
+  height: calc(136 * var(--u));
+  background-image: url(interface/toque/acelerador.png);
+}
+#toqueAcelerar.aceso {
+  background-image: url(interface/toque/acelerador-aceso.png);
+}
+#toqueFrear {
+  right: calc(var(--dir) + 92 * var(--u));
+  bottom: calc(var(--base) + 6 * var(--u));
+  width: calc(84 * var(--u));
+  height: calc(78 * var(--u));
+  background-image: url(interface/toque/freio.png);
+}
+#toqueFrear.aceso {
+  background-image: url(interface/toque/freio-aceso.png);
+}
+.pedal.aceso {
+  transform: translateY(calc(3 * var(--u)));
+}
+#toqueFreioMao {
+  right: calc(var(--dir) + 107 * var(--u));
+  bottom: calc(var(--base) + 94 * var(--u));
+}
+#toqueFreioMao b {
+  font:
+    900 calc(26 * var(--u)) / 1 Consolas,
+    monospace;
+  color: #f0cc86;
+}
+#toqueFreioMao.aceso {
+  background-image: url(interface/toque/atacar-aceso.png);
+}
+
+/* chat e voz: só aparecem no online */
+#toqueChat,
+#toqueFalar {
+  top: calc(var(--topo) + 52px);
+  width: 44px;
+  height: 44px;
+}
+#toqueChat {
+  right: calc(var(--dir) + 112px);
+}
+#toqueFalar {
+  right: calc(var(--dir) + 160px);
+}
+#toqueChat i,
+#toqueFalar i {
+  width: 22px;
+  height: 22px;
+}
+
+/* ======================================================================
+   O RESTO DA TELA, MAIS COMPACTO
+   ====================================================================== */
+.toque header {
+  position: absolute;
+  z-index: 4;
+  top: var(--topo);
+  right: var(--dir);
+  height: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.toque .identity,
+.toque header .botao span,
+.toque .rumo,
+.toque .location h1,
+.toque footer div,
+.toque .status small,
+.toque #fotoCarro {
+  display: none;
+}
+.toque .headerRight {
+  gap: 4px;
+}
+.toque header .botao {
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.toque footer {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  left: 50%;
+  translate: -50%;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 9px;
+  opacity: 0.7;
+}
+.toque .status {
+  top: var(--topo);
+  bottom: auto;
+  left: var(--esq);
+  min-width: 0;
+  width: min(138px, 100vw - 260px);
+  padding: 6px 9px;
+}
+.toque .status > strong {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.toque .status > span,
+.toque #naMao {
+  font-size: 10px;
+}
+.toque #naMao {
+  margin-top: 2px;
+}
+.toque #naMao .icone {
+  width: 18px;
+  height: 18px;
+}
+.toque .vida {
+  margin-bottom: 4px;
+}
+.toque .radar {
+  top: calc(var(--topo) + 52px);
+  right: var(--dir);
+  width: 104px;
+}
+.toque .location {
+  top: calc(var(--topo) + 86px);
+  left: var(--esq);
+}
+.toque .location p {
+  margin: 0 0 2px;
+  font-size: 11px;
+}
+.toque .painelCarro {
+  top: calc(var(--topo) + 122px);
+  bottom: auto;
+  right: auto;
+  left: var(--esq);
+  width: 138px;
+  padding: 4px 9px 6px;
+  text-align: left;
+}
+.toque main .painelCarro {
+  right: auto;
+}
+.toque .painelCarro b {
+  font-size: 27px;
+}
+.toque #nomeCarro {
+  font-size: 11px;
+}
+.toque .painelCarro small {
+  font-size: 10px;
+}
+.toque .aviso {
+  z-index: 3;
+  top: 32%;
+  width: max-content;
+  max-width: 84%;
+  font-size: 13px;
+}
+.toque .action {
+  z-index: 2;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--base) + 186 * var(--u));
+  width: auto;
+  max-width: none;
+  transform: none;
+  flex-wrap: wrap-reverse;
+  pointer-events: none;
+}
+.toque .action .botao {
+  min-height: 44px;
+  font-size: 12px;
+  pointer-events: auto;
+}
+
+/* deitado: sobra largura e falta altura */
+@media (orientation: landscape) {
+  .toque .action {
+    left: calc(var(--esq) + 168 * var(--u));
+    right: calc(var(--dir) + 214 * var(--u));
+    bottom: 16px;
+  }
+  .toque .location {
+    top: var(--topo);
+    left: calc(var(--esq) + 150px);
+  }
+  .toque .painelCarro {
+    top: calc(var(--topo) + 84px);
+  }
+  .toque .aviso {
+    top: 24%;
+    max-width: 56%;
+  }
+}
+
+/* ======================================================================
+   CHAT E LISTA DO ONLINE
+   ====================================================================== */
+.toque #onChat {
+  top: calc(var(--topo) + 206px);
+  bottom: auto;
+  left: var(--esq);
+  width: 64%;
+  font-size: 11px;
+  pointer-events: none;
+}
+.toque #onChat .chatLog {
+  max-height: 20vh;
+}
+/* digitando: sobe para o topo, longe do teclado do celular */
+.toque #onChat.open {
+  z-index: 6;
+  top: var(--topo);
+  right: var(--dir);
+  width: auto;
+  pointer-events: auto;
+}
+.toque #onPanel {
+  display: block;
+  z-index: 5;
+  top: calc(var(--topo) + 52px);
+  right: var(--dir);
+  width: 210px;
+  max-height: calc(100% - var(--topo) - 64px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.toque #onPanel[hidden] {
+  display: none;
+}
+.toque .onVoice button,
+.toque .onVoice select {
+  min-height: 42px;
+}
+@media (orientation: landscape) {
+  .toque #onChat:not(.open) {
+    top: calc(var(--topo) + 40px);
+    left: calc(var(--esq) + 146px);
+    width: 38%;
+  }
+}
+
+/* ======================================================================
+   JANELAS: menu, mochila, mapa e pausa
+   ====================================================================== */
+.toque dialog,
+.toque dialog * {
+  touch-action: pan-y;
+}
+.toque dialog {
+  width: min(780px, 100vw - 12px);
+  max-width: none;
+  max-height: calc(100dvh - 12px);
+  padding: 12px 14px;
+  overscroll-behavior: contain;
+}
+.toque input:not([type='range'], [type='checkbox']),
+.toque select {
+  font-size: 16px; /* abaixo disso o iPhone dá zoom na página ao digitar */
+}
+.toque .panelHead button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.toque dialog button,
+.toque .opcoes select {
+  min-height: 44px;
+}
+.toque .menuTopo {
+  margin-bottom: 4px;
+}
+.toque .menuTopo strong {
+  font-size: 32px;
+}
+.toque .menuTopo img {
+  width: 128px;
+}
+.toque #menu .menuBotoes {
+  margin-top: 10px;
+}
+.toque #mochila {
+  width: min(980px, 100vw - 12px);
+}
+.toque .ficha {
+  display: none;
+}
+.toque .mochilaPartes {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.toque .itemDetalhe {
+  min-height: 96px;
+}
+@media (orientation: landscape) {
+  .toque .mochilaPartes {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  .toque .espaco {
+    height: 64px;
+  }
+  .toque #personagens {
+    grid-template-columns: repeat(8, 1fr);
+  }
+  .toque #armas,
+  .toque .opcoes:not([hidden]) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .toque #pag-inicio .menuBotoes {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .toque #pag-inicio .menuBotoes button:last-child {
+    grid-column: auto;
+  }
+  .toque #atlas {
+    max-height: 62dvh;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .toque #menu {
+    padding: 8px 16px;
+  }
+  .toque .menuTopo strong {
+    font-size: 24px;
+  }
+  .toque #menu .rotulo,
+  .toque .campo {
+    margin: 5px 0 3px;
+  }
+  /* jogar fica sempre à mão, mesmo com a lista comprida */
+  .toque #pag-inicio .menuBotoes {
+    position: sticky;
+    bottom: -8px;
+    margin: 6px -16px -8px;
+    padding: 6px 16px 8px;
+    background: #18211e;
+    border-top: 1px solid var(--borda);
+  }
+  .toque #menu:has(#pag-inicio:not([hidden])) #menuAviso:empty {
+    display: none;
+  }
+  .toque #pag-inicio .menuBotoes button {
+    padding: 2px 8px;
+  }
+  .toque #pag-inicio .menuBotoes span {
+    font-size: 10px;
+  }
+  .toque .retrato {
+    height: 62px;
+    width: 62px;
+  }
+}
+@media (orientation: portrait) {
+  .toque #menu {
+    padding: 10px 12px;
+  }
+  .toque #menu .rotulo,
+  .toque .campo {
+    margin: 8px 0 4px;
+  }
+}
+/* o botão de tela cheia some onde o navegador não tem (iPhone) */
+.toque .soToque:not([hidden]) {
+  display: inline-flex;
+}

@@ -377,7 +377,7 @@ const Mundo = (() => {
       nome: window.__online?.nome || 'Você',
       casa: indoors ? indoors.id : null,
       carro: meu ? meu.i : null,
-      corre: moving && keys.has('shift'),
+      corre: moving && correndo(),
       luz: light,
     };
   }
@@ -678,7 +678,12 @@ const Mundo = (() => {
         else if (agora.vida <= 0) aviso('O motor já era. Só no guincho.');
         else {
           Som.tocar('partida');
-          aviso('W acelera, S freia, ESPAÇO freio de mão.');
+          aviso(
+            Toque.dica(
+              'W acelera, S freia, ESPAÇO freio de mão.',
+              'Volante na esquerda, pedais na direita. P é o freio de mão.',
+            ),
+          );
         }
       }
     } else if (antes) {
@@ -838,7 +843,7 @@ const Mundo = (() => {
     if (!o) return;
     const nome = Mochila.ITENS[o.tipo].nome + (o.n > 1 ? ' ×' + o.n : '');
     por('Q', 'Pegar ' + nome, () => {
-      if (Mochila.cabem(o.tipo) < o.n) aviso('A mochila está cheia. Aperte B para liberar espaço.');
+      if (Mochila.cabem(o.tipo) < o.n) aviso('A mochila está cheia. Abra a mochila para liberar espaço.');
       else pedir({ k: 'catar', id: o.id });
     });
   }

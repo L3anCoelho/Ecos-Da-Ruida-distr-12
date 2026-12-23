@@ -2,11 +2,22 @@
 /* ======================================================================
    BOTÃO ONLINE — no cabeçalho, ao lado de "EM CAMPO"
    ====================================================================== */
-#onlineBtn:not(.on) .ic {
-  filter: grayscale(1) brightness(0.6);
+#onlineBtn {
+  position: relative;
 }
 #onlineBtn.on {
   color: #bdd28a;
+}
+/* conectado: luz verde no canto do botão */
+#onlineBtn.on::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  background: #bdd28a;
+  box-shadow: 0 0 0 2px #1a211c;
 }
 /* ======================================================================
    LOGIN — janela de apelido e senha

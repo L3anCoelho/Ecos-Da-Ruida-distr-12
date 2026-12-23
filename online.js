@@ -80,7 +80,8 @@
   const chatIn = h('input', {
     maxlength: '200',
     autocomplete: 'off',
-    placeholder: 'Mensagem para o bairro... (Esc cancela)',
+    enterkeyhint: 'send',
+    placeholder: Toque.dica('Mensagem para o bairro... (Esc cancela)', 'Mensagem para o bairro...'),
   });
   const chatForm = h('form', { class: 'chatForm', hidden: '' }, chatIn);
   const chat = h('div', { id: 'onChat', hidden: '' }, chatLog, chatForm);
@@ -92,7 +93,7 @@
   const modeSel = h(
     'select',
     { 'aria-label': 'Modo do microfone' },
-    h('option', { value: 'ptt', text: 'Segurar V para falar' }),
+    h('option', { value: 'ptt', text: Toque.dica('Segurar V para falar', 'Segurar o microfone') }),
     h('option', { value: 'open', text: 'Microfone aberto' }),
     h('option', { value: 'mute', text: 'Mudo' }),
   );
@@ -256,11 +257,17 @@
           ? `Conta criada. Bem-vindo, ${m.name}!`
           : `Bem-vindo de volta, ${m.name}.`,
     });
-    addChat({ system: true, text: 'Enter para conversar · V para falar (depois de entrar na voz).' });
+    addChat({
+      system: true,
+      text: Toque.dica(
+        'Enter para conversar · V para falar (depois de entrar na voz).',
+        'Toque no balão para conversar. A lista e a voz ficam no botão Online.',
+      ),
+    });
     btn.classList.add('on');
     btn.title = 'Quem está jogando e chat de voz';
     chat.hidden = false;
-    panel.hidden = false;
+    panel.hidden = Toque.ativo; // no celular a lista abre pelo botão Online
     refreshList();
     clearInterval(pingT);
     pingT = setInterval(() => send({ t: 'ping', c: performance.now() }), 3000);
@@ -444,7 +451,7 @@
       y: Math.round(p.y * 100) / 100,
       fx: Math.round(face[0] * 100) / 100,
       fy: Math.round(face[1] * 100) / 100,
-      anim: moving ? (keys.has('shift') ? 'run' : 'walk') : 'idle',
+      anim: moving ? (correndo() ? 'run' : 'walk') : 'idle',
       inside: !!indoors,
       pers: meuPersonagem,
       casa: indoors ? indoors.id : null,
@@ -851,7 +858,7 @@
           ? 'Transmitindo...'
           : 'Microfone aberto'
         : voice.mode === 'ptt'
-          ? 'Segure V para falar'
+          ? Toque.dica('Segure V para falar', 'Segure o botão do microfone')
           : 'Microfone mudo';
     mic.classList.toggle('live', voice.enabled && transmitting());
   }
@@ -894,6 +901,7 @@
       return chatOpen;
     },
     openChat,
+    falar: setPtt,
     abrirConta,
     entrar: connect,
     sair,

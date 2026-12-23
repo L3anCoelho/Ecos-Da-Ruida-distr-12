@@ -13,6 +13,7 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `cidade.js`                | casas, ruas, rios, interiores e o que fica espalhado, a partir do `bairro.js`                                |
 | `arte.js`                  | modelos 3D: pessoas, infectados, 15 veículos, itens, cargas e portas                                         |
 | `mochila.js`               | mochila: itens, armas, montagem e doação                                                                     |
+| `toque.js`, `toque.css`    | controles do celular (desenhos em `interface/toque/`)                                                        |
 | `menu.js`                  | tela inicial: apelido, personagem, offline ou online, gráficos                                               |
 | `graficos.js`              | níveis de qualidade gráfica e som (salvos no navegador)                                                      |
 | `personagens.js`           | lista de personagens jogáveis e a pose dos bonecos                                                           |
@@ -60,6 +61,16 @@ Na tela inicial, escolha apelido, personagem e o modo:
 | M                | Mapa do setor                                                             |
 | Roda do mouse    | Zoom                                                                      |
 | Esc              | Pausa e gráficos (baixe a Qualidade se estiver travando)                  |
+
+### No celular
+
+Abra o mesmo link no celular: os controles aparecem sozinhos, deitado ou em pé. Para ver no
+computador, abra com `?toque=1` no fim do endereço.
+
+- **A pé**: direcional na esquerda (empurrar pouco anda devagar); na direita, atacar (segure para repetir), correr, trocar de arma, recarregar e lanterna.
+- **No carro**: volante na esquerda; na direita, acelerador, freio (parado, dá ré) e P, o freio de mão. Farol, buzina, guincho e descer aparecem no meio.
+- Arraste na cena para girar a câmera e use dois dedos para o zoom.
+- No online, o balão abre o chat e o microfone fala enquanto estiver apertado (entre na voz pelo botão Online).
 
 ### Casas, carros e cargas
 

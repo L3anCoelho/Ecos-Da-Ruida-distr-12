@@ -3,11 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Várzea" />
+    <meta name="theme-color" content="#18211e" />
     <title>Várzea · Vila Itaim</title>
     <link rel="icon" href="interface/map.png" />
     <!-- Visual do jogo e do modo online -->
     <link rel="stylesheet" href="estilo.css" />
     <link rel="stylesheet" href="online.css" />
+    <link rel="stylesheet" href="toque.css" />
   </head>
   <body>
     <!-- ===== CABEÇALHO: marca, mapa, mochila, online e pausa ===== -->
@@ -29,8 +34,11 @@
           <kbd>B</kbd>
         </button>
         <button type="button" class="botao" id="onlineBtn" title="Jogar online">
-          <i class="ic ic-online"></i>
+          <i class="ic ic-amigos"></i>
           <span>Online</span>
+        </button>
+        <button type="button" class="botao soToque" id="telaCheia" aria-label="Tela cheia">
+          <i class="ic ic-telacheia"></i>
         </button>
         <button type="button" class="botao" id="pause" title="Pausar ou continuar (Esc)" aria-label="Pausar">
           <i class="ic ic-pausa"></i>
@@ -99,18 +107,45 @@
       <!-- Ações possíveis agora (E entrar na casa, X trancar...) -->
       <div class="action" id="action"></div>
 
-      <!-- Botões de toque para celular -->
-      <div class="touch">
-        <button type="button" data-dir="w" aria-label="Cima">▲</button>
-        <div>
-          <button type="button" data-dir="a" aria-label="Esquerda">◀</button>
-          <button type="button" data-dir="s" aria-label="Baixo">▼</button>
-          <button type="button" data-dir="d" aria-label="Direita">▶</button>
+      <!-- Controles do celular (toque.js): a pé e no carro -->
+      <div class="controles pe">
+        <div class="zonaAndar" id="toqueAndar" role="group" aria-label="Direcional: arraste para andar">
+          <div class="direcional" id="direcional"><i id="pino"></i></div>
         </div>
+        <button type="button" class="redondo grande segura" id="toqueAtacar" aria-label="Atacar">
+          <i id="toqueArma"></i>
+        </button>
+        <button type="button" class="redondo" id="toqueCorrer" aria-label="Correr">
+          <i class="ic ic-correr"></i>
+        </button>
+        <button type="button" class="redondo" id="toqueTrocar" aria-label="Trocar de arma">
+          <i class="ic ic-trocar"></i>
+        </button>
+        <button type="button" class="redondo" id="toqueLanterna" aria-label="Lanterna">
+          <i class="ic ic-lanterna"></i>
+        </button>
+        <button type="button" class="redondo" id="toqueRecarregar" aria-label="Recarregar" hidden>
+          <i class="ic ic-recarregar"></i>
+        </button>
       </div>
-      <button type="button" class="toqueAtacar botao" id="toqueAtacar" aria-label="Atacar">
-        <i class="ic ic-arma"></i>
-      </button>
+      <div class="controles volante">
+        <div id="toqueVolante" role="group" aria-label="Volante: toque de um lado ou arraste">
+          <i id="volante"></i>
+        </div>
+        <button type="button" class="redondo segura" id="toqueFreioMao" aria-label="Freio de mão">
+          <b>P</b>
+        </button>
+        <button type="button" class="pedal segura" id="toqueFrear" aria-label="Freio e ré"></button>
+        <button type="button" class="pedal segura" id="toqueAcelerar" aria-label="Acelerar"></button>
+      </div>
+      <div class="controles conversa">
+        <button type="button" class="redondo" id="toqueChat" aria-label="Escrever no chat" hidden>
+          <i class="ic ic-chat"></i>
+        </button>
+        <button type="button" class="redondo segura" id="toqueFalar" aria-label="Segure para falar" hidden>
+          <i class="ic ic-voz"></i>
+        </button>
+      </div>
     </main>
 
     <!-- ===== RODAPÉ: teclas e créditos do mapa ===== -->
@@ -302,6 +337,8 @@
     <script src="luz.js"></script>
     <!-- mochila: itens, armas, montagem e doação -->
     <script src="mochila.js"></script>
+    <!-- controles do celular -->
+    <script src="toque.js"></script>
     <!-- o jogo -->
     <script src="jogo.js"></script>
     <!-- salas entre navegadores (PeerJS) -->

@@ -382,13 +382,14 @@ const Veiculos = (() => {
     const meu = Mundo.carro();
     for (const c of lista) {
       if (c === meu && c.ocup[0] === Mundo.meuId) {
-        const t = (a, b) => Number(a.some((k) => keys.has(k))) - Number(b.some((k) => keys.has(k)));
+        const dedos = Toque.carro(),
+          t = (a, b) => Number(a.some((k) => keys.has(k))) - Number(b.some((k) => keys.has(k)));
         simular(
           c,
           {
-            acelera: t(['w', 'arrowup'], ['s', 'arrowdown']),
-            vira: t(['d', 'arrowright'], ['a', 'arrowleft']),
-            freioMao: keys.has(' '),
+            acelera: t(['w', 'arrowup'], ['s', 'arrowdown']) || dedos.acelera,
+            vira: t(['d', 'arrowright'], ['a', 'arrowleft']) || dedos.vira,
+            freioMao: keys.has(' ') || dedos.freioMao,
           },
           dt,
         );
@@ -431,7 +432,7 @@ const Veiculos = (() => {
     const dirijo = meu && meu.ocup[0] === Mundo.meuId;
     Som.ronco(
       meu && !meu.quebrado && meu.vida > 0 ? Math.abs(meu.v) : null,
-      dirijo && (keys.has('w') || keys.has('arrowup')),
+      dirijo && (keys.has('w') || keys.has('arrowup') || Toque.carro().acelera > 0),
     );
   }
 
