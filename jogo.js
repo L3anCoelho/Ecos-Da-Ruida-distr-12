@@ -600,8 +600,8 @@ screenCanvas.addEventListener('pointermove', (e) => {
   arrastou += Math.abs(dx) + Math.abs(dy);
   if (arrastou < 6) return;
   screenCanvas.classList.add('girando');
-  orbitaAlvo -= dx * 0.0065;
-  inclinaAlvo = Math.max(Cena.INCLINA.min, Math.min(Cena.INCLINA.max, inclinaAlvo + dy * 0.004));
+  orbitaAlvo += dx * 0.0065;
+  inclinaAlvo = Math.max(Cena.INCLINA.min, Math.min(Cena.INCLINA.max, inclinaAlvo - dy * 0.004));
 });
 function soltarDedo(e) {
   if (!dedos.delete(e.pointerId)) return;
