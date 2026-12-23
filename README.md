@@ -1,4 +1,4 @@
-# Várzea · Vila Itaim
+# Eco das Ruínas: Distrito 12
 
 Jogo de sobrevivência zumbi na Vila Itaim (Zona Leste de São Paulo), sobre o
 mapa real do bairro (`bairro.js`, dados do OpenStreetMap).

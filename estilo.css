@@ -1,4 +1,4 @@
-/* Visual do jogo Várzea · Vila Itaim: painéis, textos e cores da interface. */
+/* Visual do jogo Eco das Ruínas: Distrito 12: painéis, textos e cores da interface. */
 :root {
   --fg: #eeead8;
   --apagado: #b4b6a1;
@@ -193,10 +193,9 @@ header {
   align-items: center;
   gap: 10px;
 }
-.identity strong,
-.menuTopo strong {
+.identity strong {
   font:
-    900 31px/1 Impact,
+    900 27px/1 Impact,
     'Arial Narrow',
     sans-serif;
   letter-spacing: 0.03em;
@@ -204,13 +203,6 @@ header {
 .sub {
   font-size: 12px;
   color: var(--apagado);
-}
-.mark {
-  flex: none;
-  width: 27px;
-  height: 24px;
-  background: var(--ouro);
-  clip-path: polygon(0 0, 100% 0, 46% 100%);
 }
 footer {
   height: 34px;
@@ -290,9 +282,8 @@ main {
 }
 .location img {
   display: block;
-  width: clamp(130px, 16vw, 222px);
+  width: clamp(130px, 15vw, 210px);
   height: auto;
-  image-rendering: pixelated;
 }
 .location p {
   margin: 0 0 3px 4px;
@@ -748,20 +739,12 @@ h2 {
   opacity: 0.45;
   pointer-events: none;
 }
-.menuTopo {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-bottom: 14px;
-}
-.menuTopo strong {
-  flex: 1;
-  font-size: 44px;
-}
 .menuTopo img {
-  width: 190px;
-  height: auto;
-  image-rendering: pixelated;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: clamp(130px, 25vh, 260px);
+  margin: 0 auto 4px;
 }
 .rotulo,
 .campo {

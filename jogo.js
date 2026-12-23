@@ -1,4 +1,4 @@
-// Jogo Várzea · Vila Itaim: junta o mapa, o sobrevivente, a câmera, os controles e a tela.
+// Eco das Ruínas (Distrito 12): junta o mapa, o sobrevivente, a câmera, os controles e a tela.
 // Coordenadas em metros: x para leste, y para o sul e z para cima (veja cidade.js).
 // A cidade vem do cidade.js, os modelos do arte.js e quem desenha é a cena.js.
 'use strict';

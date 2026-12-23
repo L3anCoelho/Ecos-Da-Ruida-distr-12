@@ -1,4 +1,4 @@
-// Veículos do Várzea: carros dirigíveis, carroças, engate e guincho.
+// Veículos: carros dirigíveis, carroças, engate e guincho.
 // Física em metros, segundos e quilos: motor, freio, atrito dos pneus (dá para
 // derrapar), piso, batidas com impulso e reboque. Quem dirige faz as contas do
 // carro; os outros jogadores só recebem o resultado (veja sala.js e mundo.js).

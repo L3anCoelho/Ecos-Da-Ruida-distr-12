@@ -1,4 +1,4 @@
-/* Várzea no celular: só vale com a classe "toque" na página (toque.js).
+/* O jogo no celular: só vale com a classe "toque" na página (toque.js).
    --u é o "pixel" dos controles: cresce em tela grande e encolhe em tela pequena. */
 .controles,
 .soToque {
@@ -428,14 +428,8 @@
 .toque .opcoes select {
   min-height: 44px;
 }
-.toque .menuTopo {
-  margin-bottom: 4px;
-}
-.toque .menuTopo strong {
-  font-size: 32px;
-}
 .toque .menuTopo img {
-  width: 128px;
+  height: 15dvh;
 }
 .toque #menu .menuBotoes {
   margin-top: 10px;
@@ -481,8 +475,20 @@
   .toque #menu {
     padding: 8px 16px;
   }
-  .toque .menuTopo strong {
-    font-size: 24px;
+  /* logo ao lado do apelido, para sobrar altura */
+  .toque .menuTopo {
+    float: left;
+    margin-right: 16px;
+  }
+  .toque .menuTopo img {
+    height: 84px;
+    margin: 0;
+  }
+  .toque #menu .rotulo {
+    clear: left;
+  }
+  .toque #menu .campo {
+    padding-top: 10px;
   }
   .toque #menu .rotulo,
   .toque .campo {

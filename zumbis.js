@@ -1,4 +1,4 @@
-// Zumbis do Várzea: tipos, inteligência artificial, animações e sprites próprios.
+// Zumbis: tipos, inteligência artificial, animações e sprites próprios.
 // Carregado antes do jogo.js; usa as funções e o estado dele (player, blocked,
 // face, health...) só no momento em que é chamado.
 // Unidades: metros e segundos, como no jogo.js.

@@ -1,4 +1,4 @@
-// Modo online do Várzea · Vila Itaim.
+// Modo online do Eco das Ruínas: Distrito 12.
 // Dois jeitos de entrar: sala direta entre navegadores (sala.js, sem conta) ou o
 // servidor com contas no Supabase (npm start). Nos dois: outros sobreviventes no
 // mapa, chat de texto (Enter) e chat de voz WebRTC (V). Quem está no comando (o host
@@ -70,7 +70,7 @@
   const dialog = h(
     'dialog',
     { id: 'onlineDialog' },
-    h('div', { class: 'panelHead' }, h('small', { text: 'VÁRZEA / ONLINE' })),
+    h('div', { class: 'panelHead' }, h('small', { text: 'ECO DAS RUÍNAS / ONLINE' })),
     h('h2', { text: 'Modo online' }),
     form,
   );

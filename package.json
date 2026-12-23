@@ -2,7 +2,7 @@
   "name": "varzea-vila-itaim",
   "version": "0.1.0",
   "private": true,
-  "description": "Várzea · Vila Itaim — jogo de sobrevivência zumbi com modo online.",
+  "description": "Eco das Ruínas: Distrito 12 — jogo de sobrevivência zumbi com modo online.",
   "type": "module",
   "scripts": {
     "start": "node server/server.js",
