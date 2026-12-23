@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Várzea · Vila Itaim</title>
+    <!-- Visual do jogo e do modo online -->
+    <link rel="stylesheet" href="estilo.css" />
+    <link rel="stylesheet" href="online.css" />
+  </head>
+  <body>
+    <!-- ===== CABEÇALHO: logo, status "em campo" e pausa (o online.js adiciona o botão ONLINE aqui) ===== -->
+    <header>
+      <div class="identity">
+        <i class="mark" aria-hidden="true"></i>
+        <strong>VÁRZEA</strong>
+        <span class="divider"></span>
+        <span class="sub">ATLAS DE SOBREVIVÊNCIA</span>
+      </div>
+      <div class="headerRight">
+        <b class="live"></b>
+        EM CAMPO
+        <button id="pause" title="Pausar ou continuar (Esc)" aria-label="Pausar">Ⅱ</button>
+      </div>
+    </header>
+
+    <!-- ===== ÁREA DO JOGO ===== -->
+    <main>
+      <!-- Canvas onde o bairro é desenhado + vinheta escura nas bordas -->
+      <canvas id="scene" aria-label="Cenário jogável de Vila Itaim"></canvas>
+      <div class="shade"></div>
+
+      <!-- Nome do bairro e da rua atual (canto superior esquerdo) -->
+      <section class="location">
+        <small>
+          <i></i>
+          SÃO PAULO &nbsp;/&nbsp; ZONA LESTE
+        </small>
+        <h1>Vila Itaim<span>.</span></h1>
+        <p id="street">Rua Abacatuaja</p>
+      </section>
+
+      <!-- Radar / minimapa (canto superior direito); clique ou M abre o mapa do setor -->
+      <section class="radar">
+        <button id="mapButton" aria-label="Abrir mapa do bairro">
+          <canvas id="mini" width="172" height="116"></canvas>
+          <span class="north">N ↑</span>
+          <span class="radarFoot">
+            MAPA DO SETOR
+            <kbd>M</kbd>
+          </span>
+        </button>
+      </section>
+
+      <!-- Quadro do sobrevivente: barras de vida e estado (canto inferior esquerdo) -->
+      <div class="status">
+        <small>
+          <i></i>
+          SOBREVIVENTE
+        </small>
+        <div class="bars" id="health"></div>
+        <span id="state">Em exploração</span>
+      </div>
+
+      <!-- Botão de ação contextual ("[E] Entrar no imóvel") -->
+      <div class="action" id="action"></div>
+
+      <!-- Setas de toque para celular -->
+      <div class="touch">
+        <button data-dir="w">▲</button>
+        <div>
+          <button data-dir="a">◀</button>
+          <button data-dir="s">▼</button>
+          <button data-dir="d">▶</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ===== RODAPÉ: teclas e créditos do mapa ===== -->
+    <footer>
+      <div>
+        <kbd>WASD</kbd>
+        Mover
+        <kbd>SHIFT</kbd>
+        Correr
+        <kbd>E</kbd>
+        Entrar / sair
+        <kbd>ESPAÇO</kbd>
+        Golpear
+        <kbd>F</kbd>
+        Lanterna
+        <kbd>R</kbd>
+        Virar câmera
+      </div>
+      <span>
+        ©
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+      </span>
+    </footer>
+
+    <!-- ===== PAINEL CENTRAL: pausa (Esc), mapa do setor (M) e "você foi alcançado" ===== -->
+    <dialog id="panel">
+      <div class="panelHead">
+        <small>VÁRZEA / CAMPO</small>
+        <button id="close" aria-label="Fechar">×</button>
+      </div>
+      <h2 id="panelTitle"></h2>
+      <canvas id="atlas" width="620" height="520"></canvas>
+      <div id="trips" hidden></div>
+      <p id="panelText"></p>
+      <button id="resume">Voltar à exploração</button>
+    </dialog>
+
+    <!-- ===== SCRIPTS (a ordem importa) ===== -->
+    <!-- mapa da Vila Itaim (OpenStreetMap) -->
+    <script src="bairro.js"></script>
+    <!-- zumbis: tipos, IA, animações e golpe -->
+    <script src="zumbis.js"></script>
+    <!-- o jogo -->
+    <script src="jogo.js"></script>
+    <!-- modo online: outros jogadores, chat e voz -->
+    <script src="online.js"></script>
+  </body>
+</html>

@@ -1,0 +1,391 @@
+/* Visual do jogo Várzea · Vila Itaim: painéis, textos e cores da interface. */
+/* ======================================================================
+   BASE — reset, página inteira e fonte
+   ====================================================================== */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  background: #101512;
+  color: #e7e6d7;
+  font-family: Consolas, monospace;
+}
+
+/* ======================================================================
+   CABEÇALHO E RODAPÉ — faixas do topo e de baixo
+   ====================================================================== */
+header,
+footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(14px, 3vw, 48px);
+  background: #121815;
+}
+header {
+  height: 62px;
+  border-bottom: 1px solid #4a5244;
+}
+
+/* ======================================================================
+   IDENTIDADE — logo VÁRZEA, divisor e textos pequenos
+   ====================================================================== */
+.identity,
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.identity strong {
+  font:
+    900 29px/0.9 Impact,
+    'Arial Narrow',
+    sans-serif;
+  letter-spacing: 0.045em;
+}
+.mark {
+  width: 29px;
+  height: 25px;
+  background: repeating-linear-gradient(118deg, #d5b56d 0 5px, transparent 5px 8px);
+  clip-path: polygon(0 0, 100% 0, 56% 100%, 42% 100%);
+}
+.divider {
+  height: 21px;
+  width: 1px;
+  background: #535b50;
+}
+.sub,
+.headerRight,
+small,
+.radarFoot,
+.north {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+.sub {
+  color: #afb5a3;
+}
+.live,
+small i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #bdd28a;
+}
+
+/* ======================================================================
+   BOTÕES — estilo padrão (pausar, fechar, toque)
+   ====================================================================== */
+.headerRight button,
+button {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.headerRight button,
+#close,
+.touch button {
+  background: #252c26;
+  border: 1px solid #58604e;
+  padding: 5px 12px;
+}
+
+/* ======================================================================
+   ÁREA DO JOGO — canvas do bairro e vinheta escura nas bordas
+   ====================================================================== */
+main {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  background: #414a39;
+}
+#scene,
+.shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+canvas {
+  image-rendering: pixelated;
+}
+.shade {
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 51% 56%, transparent 42%, #0b161c33 78%, #080f15aa),
+    linear-gradient(180deg, #141c2080, transparent 20%, transparent 84%, #11191266);
+}
+
+/* ======================================================================
+   ELEMENTOS SOBRE O MAPA — posicionados por cima do canvas
+   ====================================================================== */
+.location,
+.radar,
+.status,
+.action,
+.touch {
+  position: absolute;
+}
+
+/* ======================================================================
+   LOCAL — nome do bairro e da rua (canto superior esquerdo)
+   ====================================================================== */
+.location {
+  top: 4.5%;
+  left: 3%;
+  pointer-events: none;
+  text-shadow: 0 2px 5px #101911;
+}
+.location small,
+.status small {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #e2c382;
+  font-weight: bold;
+}
+.location small i {
+  height: 2px;
+  width: 23px;
+  background: #ddbb77;
+}
+.location h1 {
+  font:
+    900 clamp(33px, 4vw, 60px)/1 Impact,
+    'Arial Narrow',
+    sans-serif;
+  margin: 8px 0 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+.location h1 span {
+  color: #d6af60;
+}
+.location p {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* ======================================================================
+   RADAR — minimapa (canto superior direito)
+   ====================================================================== */
+.radar {
+  top: 4.5%;
+  right: 3%;
+}
+.radar button {
+  position: relative;
+  padding: 4px;
+  border: 1px solid #989d7899;
+  background: #17201ce8;
+  box-shadow: 0 4px 16px #0004;
+}
+.radar canvas {
+  display: block;
+  width: clamp(104px, 12vw, 172px);
+}
+.north {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  color: #ddd5b7;
+}
+.radarFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 4px 2px;
+  font-size: 9px;
+  color: #d4cfb3;
+}
+
+/* ======================================================================
+   SOBREVIVENTE — barras de vida e estado (canto inferior esquerdo)
+   ====================================================================== */
+.status {
+  left: 3%;
+  bottom: 4%;
+  background: #16211dea;
+  border-left: 3px solid #b4bc83;
+  padding: 12px 17px;
+}
+.status span {
+  font-size: 11px;
+  color: #c6c8b9;
+}
+.bars {
+  display: flex;
+  gap: 3px;
+  margin: 7px 0;
+}
+.bars i {
+  width: 14px;
+  height: 4px;
+  background: #adc389;
+}
+.bars .off {
+  background: #4f5549;
+}
+
+/* ======================================================================
+   RODAPÉ — lista de teclas e créditos do OpenStreetMap
+   ====================================================================== */
+footer {
+  height: 37px;
+  font-size: 10px;
+  color: #abb5a5;
+  border-top: 1px solid #444d40;
+}
+kbd {
+  font:
+    10px Consolas,
+    monospace;
+  background: #30362c;
+  border: 1px solid #656d58;
+  color: #e0dfc8;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+footer kbd:not(:first-child) {
+  margin-left: 12px;
+}
+a {
+  color: inherit;
+}
+
+/* ======================================================================
+   AÇÃO — botão "[E] Entrar no imóvel" no centro de baixo
+   ====================================================================== */
+.action {
+  bottom: 5%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.action button,
+#resume {
+  border: 1px solid #bcb48a;
+  background: #222d24;
+  color: #ede6c9;
+  padding: 9px 15px;
+}
+
+/* ======================================================================
+   TOQUE — setas na tela para celular
+   ====================================================================== */
+.touch {
+  display: none;
+  bottom: 3%;
+  right: 3%;
+  text-align: center;
+  touch-action: none;
+}
+
+/* ======================================================================
+   PAINEL CENTRAL — pausa, mapa do setor e "você foi alcançado"
+   ====================================================================== */
+dialog {
+  width: min(640px, 92vw);
+  max-height: 90vh;
+  background: #18221e;
+  border: 1px solid #909578;
+  color: #e3e2d0;
+  padding: 20px;
+  box-shadow: 0 10px 70px #0008;
+}
+dialog::backdrop {
+  background: #09120eca;
+  backdrop-filter: blur(3px);
+}
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #d7ba79;
+}
+h2 {
+  font:
+    800 32px Impact,
+    sans-serif;
+  text-transform: uppercase;
+  margin: 8px 0;
+}
+#atlas {
+  width: 100%;
+  max-height: 52vh;
+  object-fit: contain;
+  background: #141e18;
+}
+dialog p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ======================================================================
+   TELAS DE TOQUE — mostra as setas
+   ====================================================================== */
+@media (pointer: coarse) {
+  .touch {
+    display: block;
+  }
+}
+
+/* ======================================================================
+   TELAS PEQUENAS — esconde detalhes e compacta o layout
+   ====================================================================== */
+@media (max-width: 620px) {
+  header {
+    height: 48px;
+  }
+  .sub,
+  .divider,
+  footer div {
+    display: none;
+  }
+  footer {
+    height: 23px;
+    justify-content: flex-end;
+  }
+  .radar {
+    top: 12px;
+  }
+  .location {
+    top: 16px;
+  }
+  .status {
+    padding: 7px;
+  }
+  .action {
+    bottom: 20%;
+  }
+  .headerRight {
+    gap: 7px;
+    font-size: 9px;
+  }
+}
+
+/* ======================================================================
+   VIAGENS — botões de destino dentro do mapa do setor
+   ====================================================================== */
+#trips:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 9px 0;
+}
+#trips button {
+  background: #29372d;
+  border: 1px solid #67765c;
+  color: #e6dec3;
+  padding: 6px 8px;
+  font-size: 11px;
+}

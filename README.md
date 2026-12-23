@@ -1,0 +1,103 @@
+# Várzea · Vila Itaim
+
+Jogo de sobrevivência zumbi na Vila Itaim (Zona Leste de São Paulo), sobre o
+mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
+
+## Arquivos
+
+| Arquivo                    | O que é                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `index.html`, `estilo.css` | página e visual do jogo                                                                    |
+| `jogo.js`                  | o jogo: mapa, construções, personagem, interiores, câmera, minimapa                        |
+| `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                       |
+| `bairro.js`                | o mapa da Vila Itaim (não alterar)                                                         |
+| `salinas-leste.js`         | fachada da Rua Salinas desenhada a partir dos panoramas (referência; a página não carrega) |
+| `online.js`, `online.css`  | modo online: outros sobreviventes, chat de texto e chat de voz                             |
+| `server/`                  | servidor do modo online (WebSocket) e acesso ao banco no Supabase                          |
+| `tools/`                   | testes automáticos                                                                         |
+
+## Jogar sozinho
+
+Dê dois cliques no `index.html`.
+
+| Tecla           | Ação                    |
+| --------------- | ----------------------- |
+| W A S D / setas | Andar                   |
+| Shift           | Correr                  |
+| Espaço          | Golpear                 |
+| E               | Entrar e sair das casas |
+| F               | Lanterna                |
+| R               | Virar a câmera          |
+| M               | Mapa do setor           |
+| Roda do mouse   | Zoom                    |
+
+## Zumbis
+
+| Tipo       | Vida | Velocidade (andando / perseguindo)           | Dano | Visão |
+| ---------- | ---- | -------------------------------------------- | ---- | ----- |
+| Comum      | 60   | 0,55 / 1,05 m/s                              | 8    | 11 m  |
+| Corredor   | 40   | 0,8 / 4,2 m/s (mais rápido que você andando) | 6    | 14 m  |
+| Resistente | 180  | 0,4 / 0,85 m/s                               | 15   | 9 m   |
+
+- Ficam parados ou patrulham perto de onde estão.
+- Veem você dentro de um cone de visão; as casas bloqueiam a vista; com a lanterna ligada, enxergam você de mais longe.
+- Ouvem barulho: correr faz bastante, andar faz pouco, golpear faz muito. Quem ouve vai investigar o lugar (aparece um "?").
+- Ao ver você, gritam (aparece um "!") e perseguem; de perto, preparam o golpe e atacam.
+- Se perdem você de vista, vão até o último lugar onde te viram, procuram por alguns segundos e voltam para onde estavam.
+- Cada golpe (Espaço) tira 15 de vida e empurra o zumbi; ao morrer, o corpo cai e fica no chão.
+
+## Jogar online
+
+Requer Node.js 22.5 ou mais novo.
+
+```
+npm install
+npm start
+```
+
+Abra **http://localhost:3000**, clique em **ONLINE** no cabeçalho e entre com
+apelido e senha. O primeiro acesso com um apelido cria a conta.
+
+- **Enter** ou **T**: chat de texto (Esc cancela).
+- **Entrar na voz** (painel à direita) liga o microfone. Modos: segurar **V** para
+  falar, microfone aberto ou mudo. Com _voz por proximidade_, quem está longe no
+  mapa fica mais baixo (volume cheio até 6 m, some a partir de 35 m).
+- Amigos em outros computadores: `http://IP-DO-SEU-PC:3000` (libere a porta 3000
+  no firewall). A voz só funciona em `localhost` ou HTTPS. Para HTTPS, defina
+  `TLS_KEY` e `TLS_CERT` antes do `npm start`, ou use um túnel HTTPS.
+- Por enquanto os zumbis são simulados em cada computador e ainda não são
+  sincronizados entre os jogadores (cada um vê os seus).
+
+## Banco de dados (Supabase)
+
+As contas, posições e mensagens ficam no projeto Supabase próprio do jogo,
+**"varzea-vila-itaim"** (região São Paulo). As tabelas ficam no schema `jogo`, e o
+SQL está em `server/supabase-schema.sql`.
+
+- Senhas guardadas só como hash bcrypt.
+- O schema não fica exposto pela API: o servidor acessa apenas pelas funções `public.jogo_*`.
+- Configuração em `server/supabase.local.json` (fora do git):
+  ```json
+  { "url": "https://mvlxykucymdamdhuuina.supabase.co", "key": "sb_publishable_..." }
+  ```
+- As variáveis de ambiente `SUPABASE_URL` e `SUPABASE_KEY`, se definidas, têm
+  prioridade sobre o arquivo.
+
+## Organização do código
+
+O código é formatado com o Prettier (configuração em `.prettierrc.json`) e cada
+parte tem um comentário explicando o que faz. Para reformatar depois de editar:
+
+```
+npm run formatar
+```
+
+O `bairro.js` (o mapa) fica de fora da formatação (`.prettierignore`).
+
+## Testes
+
+```
+npm run test:browser    # jogo, zumbis e online com dois jogadores (banco em memória)
+npm run test:server     # servidor (banco em memória)
+npm run test:supabase   # teste ao vivo no Supabase (cria um jogador "teste_xxxxxx")
+```

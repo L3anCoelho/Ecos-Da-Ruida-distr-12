@@ -1,0 +1,20 @@
+{
+  "name": "varzea-vila-itaim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Várzea · Vila Itaim — jogo de sobrevivência zumbi com modo online.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/server.js",
+    "test:server": "node tools/test-server.mjs",
+    "test:browser": "node tools/browser-check.mjs",
+    "test:supabase": "node tools/test-supabase.mjs",
+    "formatar": "npx --yes prettier@3 --write ."
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
