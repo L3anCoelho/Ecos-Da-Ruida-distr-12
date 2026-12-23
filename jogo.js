@@ -333,6 +333,7 @@ if (!Cena.ok) $('semGL').hidden = false;
 // HUD
 // ============================================================================
 const ICONES = [
+  [/^Ver/, 'olho'],
   [/^Descer/, 'descer'],
   [/^Dirigir/, 'volante'],
   [/carona/, 'carro'],
@@ -350,6 +351,8 @@ function botaoDeAcao(a) {
     icone = ICONES.find(([q]) => q.test(a.texto));
   btn.type = 'button';
   btn.className = 'botao';
+  btn.title = a.texto;
+  btn.setAttribute('aria-label', a.texto);
   i.className = 'ic ic-' + (icone ? icone[1] : 'mao');
   btn.append(
     i,
@@ -523,9 +526,11 @@ const ZOOM = { min: 10, max: 64 };
 let zoomAlvo = zoom,
   orbitaAlvo = Cena.camera.orbita,
   inclinaAlvo = Cena.camera.inclina;
-const girarCamera = (rad) => (orbitaAlvo += rad);
+const girarCamera = (rad) => (Cabine.ativa() ? Cabine.virar(rad) : (orbitaAlvo += rad));
 const afastar = (passos) =>
-  (zoomAlvo = Math.max(ZOOM.min, Math.min(ZOOM.max, zoomAlvo * Math.exp(-passos * 0.12))));
+  Cabine.ativa()
+    ? Cabine.aproximar(passos)
+    : (zoomAlvo = Math.max(ZOOM.min, Math.min(ZOOM.max, zoomAlvo * Math.exp(-passos * 0.12))));
 addEventListener('keydown', (e) => {
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -600,6 +605,10 @@ screenCanvas.addEventListener('pointermove', (e) => {
   arrastou += Math.abs(dx) + Math.abs(dy);
   if (arrastou < 6) return;
   screenCanvas.classList.add('girando');
+  if (Cabine.ativa()) {
+    Cabine.virar(dx * 0.005, dy * 0.004);
+    return;
+  }
   orbitaAlvo += dx * 0.0065;
   inclinaAlvo = Math.max(Cena.INCLINA.min, Math.min(Cena.INCLINA.max, inclinaAlvo - dy * 0.004));
 });
@@ -675,18 +684,21 @@ function objetosDaCena(dt, foco) {
   ].map(([x, y]) => {
     const [a, b] = Cena.noChao(x, y),
       d = Math.hypot(a - foco.x, b - foco.y) || 1,
-      k = Math.min(1, 130 / d);
+      k = Math.min(1, (Cabine.ativa() ? 190 : 130) / d);
     return [foco.x + (a - foco.x) * k, foco.y + (b - foco.y) * k];
   });
   const v = box(cantos).map((n, i) => n + (i < 2 ? -9 : 9)),
     dentro = (o) => o.x > v[0] && o.x < v[2] && o.y > v[1] && o.y < v[3];
-  const miudo = zoom > 13; // de longe não dá para ver itens nem maçanetas
+  const porDentro = Cabine.ativa() && !$('menu').open,
+    miudo = zoom > 13 || porDentro; // de longe não dá para ver itens nem maçanetas
   const noite = Luz.escuro() > 0.1;
   for (const o of nearby(v)) {
     if (o.m) {
       for (const p of Veiculos.objetos(o)) {
         p.fora = !Cena.visivel(p.x, p.y, 1, o.m.a + 1);
         p.recorta = false;
+        // visto de dentro, o próprio carro só faz a sombra: o interior vem do cabine.js
+        if (porDentro && o === Mundo.carro() && p.carro) p.fora = true;
         lista.push(p);
       }
       continue;
@@ -781,21 +793,31 @@ function euDesenhado() {
     ferido: contact > 0.7,
   };
 }
+let eraPorDentro = false;
 function render(dt) {
   if (!Cena.ok) return;
   const o = Cena.camera,
     carro = Mundo.carro(),
     macio = Math.min(1, dt * 10);
-  o.orbita += (orbitaAlvo - o.orbita) * macio;
-  o.inclina += (inclinaAlvo - o.inclina) * macio;
-  Cena.mirar(cx, cy, 0.8, zoom / (1 + abertura));
+  const porDentro = Cabine.ativa() && !$('menu').open;
+  if (porDentro) {
+    Cabine.mirar(dt, carro);
+    recorte = 0;
+  } else {
+    if (eraPorDentro) o.orbita = orbitaAlvo;
+    o.orbita += (orbitaAlvo - o.orbita) * macio;
+    o.inclina += (inclinaAlvo - o.inclina) * macio;
+    Cena.mirar(cx, cy, 0.8, zoom / (1 + abertura));
+  }
+  if (eraPorDentro !== porDentro) document.documentElement.classList.toggle('cabine', porDentro);
+  eraPorDentro = porDentro;
   const foco = { x: player.x, y: player.y, z: 0 },
     // olha três pontos: o meio do corpo e um pouco para cada lado
-    alvo = [0, -0.6, 0.6].some((k) =>
-      tapado(player.x + Math.cos(o.orbita) * k, player.y + Math.sin(o.orbita) * k),
-    )
-      ? (indoors ? 9 : carro ? 6 : 4) * zoom
-      : 0;
+    alvo =
+      !porDentro &&
+      [0, -0.6, 0.6].some((k) => tapado(player.x + Math.cos(o.orbita) * k, player.y + Math.sin(o.orbita) * k))
+        ? (indoors ? 9 : carro ? 6 : 4) * zoom
+        : 0;
   recorte += (alvo - recorte) * Math.min(1, dt * 7);
   // vira o boneco aos poucos
   const k = Math.min(1, dt * 16);
@@ -808,7 +830,14 @@ function render(dt) {
     olhar.fy /= n;
   }
   const sol = Luz.sol(),
-    { luzes, brilhos } = Luz.coletar({ x: cx, y: cy }, Math.min(110, o.dist * 0.9 + 8));
+    { luzes, brilhos } = Luz.coletar(
+      porDentro ? { x: carro.x + carro.dx * 14, y: carro.y + carro.dy * 14 } : { x: cx, y: cy },
+      Math.min(110, o.dist * 0.9 + 8),
+    );
+  if (porDentro && Luz.escuro() > 0.05) {
+    if (luzes.length >= 8) luzes.pop();
+    luzes.unshift(Cabine.luz(carro));
+  }
   Cena.desenhar({
     ambiente: Luz.ambiente(),
     sol: sol.dir,
@@ -823,6 +852,7 @@ function render(dt) {
     foco,
     raioRecorte: recorte,
     menosCasa: indoors ? indoors.id : null,
+    cabine: porDentro ? Cabine.objetos(carro, dt) : null,
   });
   // nomes, avisos dos zumbis e riscos de tiro por cima
   const esc = camada.width / o.largura;
@@ -832,8 +862,9 @@ function render(dt) {
   for (const t of Mundo.riscos) {
     const idade = time - t.t;
     if (idade > 0.12 || idade < 0) continue;
-    const [a, b] = Cena.naTela(t.x, t.y, 1.35),
-      [c, d] = Cena.naTela(t.tx, t.ty, 1.1);
+    const [a, b, perto] = Cena.naTela(t.x, t.y, 1.35),
+      [c, d, longe] = Cena.naTela(t.tx, t.ty, 1.1);
+    if (perto < 0.5 || longe < 0.5) continue; // passou por trás de quem olha de dentro do carro
     g.globalAlpha = 1 - idade / 0.12;
     line(
       g,

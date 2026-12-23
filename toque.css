@@ -330,6 +330,12 @@
   pointer-events: auto;
 }
 
+.toque.cabine .action .botao {
+  justify-content: center;
+  width: 48px;
+  padding: 0;
+}
+
 /* deitado: sobra largura e falta altura */
 @media (orientation: landscape) {
   /* o direcional para antes dos botões do meio (entrar, trancar...) */

@@ -3,7 +3,7 @@
 // conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
 // gráficos, portas, carros, guincho e carga; mochila, armas e montagem; e uma sala host + convidado (PeerJS local).
 // Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
-//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, sala ou celular)
+//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, sala, celular ou cabine)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -783,6 +783,100 @@ async function testarSala(URL) {
   encontro.close?.();
 }
 
+async function testarCabine(URL) {
+  const a = await newPage(),
+    b = await newPage();
+  for (const pg of [a, b]) {
+    await pg.send('Page.navigate', { url: URL });
+    await pg.waitFor(
+      "typeof Menu !== 'undefined' && document.getElementById('street').textContent.length > 3",
+    );
+    await pg.eval(LEVE);
+    await pg.eval("for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 12; true");
+  }
+  check(
+    'cabine: os 15 veículos têm interior completo',
+    await a.eval(
+      'art.vehicles.every((v, i) => [false, true].every(q => { const f = Cabine.interior(i, q), ossos = new Set(f.map(x => x[3] || 0)); return [5,6,7,8,9].every(o => ossos.has(o)) && f.length > 900 && f.every(x => x[0].length > 2 && x[0].flat().every(Number.isFinite) && x[1].every(Number.isFinite)); }))',
+    ),
+  );
+  await a.eval("__online.entrar('Motorista', 'segredo1').then(() => true)");
+  await b.eval("__online.entrar('Carona', 'segredo2').then(() => true)");
+  await a.waitFor('__online.remotes.size === 1');
+  const entra = `(() => { const C = window.C = Veiculos.lista.find(c => c.type === 'car' && !c.quebrado && c.m.a < 2.4); [player.x, player.y] = Veiculos.noMundo(C, 0, C.m.l + 0.6); updateUI(); Mundo.usar('e'); return C.i; })()`;
+  await a.eval(entra);
+  await a.waitFor('Mundo.carro() === C', 4000);
+  await b.eval(entra);
+  await b.waitFor('Mundo.carro() === C && C.ocup[1] === Mundo.meuId', 4000);
+  await a.hold(['c'], 60);
+  await b.hold(['c'], 60);
+  await sleep(700);
+  check(
+    'C mostra o carro por dentro (motorista e carona)',
+    (await a.eval('Cabine.ativa()')) && (await b.eval('Cabine.ativa()')),
+  );
+  check(
+    'cabine: o olho fica dentro do carro, cada um no seu banco',
+    (await a.eval(
+      '(() => { const [x, y] = [Cena.camera.x - C.x, Cena.camera.y - C.y]; return Math.abs(x * C.dx + y * C.dy) < C.m.a && x * -C.dy + y * C.dx < -0.1; })()',
+    )) &&
+      (await b.eval(
+        '(() => { const [x, y] = [Cena.camera.x - C.x, Cena.camera.y - C.y]; return x * -C.dy + y * C.dx > 0.1; })()',
+      )),
+  );
+  check(
+    'cabine: cada um vê o outro no banco',
+    (await a.eval('Cabine.objetos(C, 0.01).some(o => o.ossos)')) &&
+      (await b.eval('Cabine.objetos(C, 0.01).some(o => o.ossos)')),
+  );
+  await a.shot('cabine-motorista');
+  await b.shot('cabine-carona');
+  await a.key('w', 'keyDown');
+  await a.key('d', 'keyDown');
+  await sleep(1300);
+  const giros = await a.eval('Cabine.objetos(C, 0.01)[0].giros.map(g => g[0])');
+  const noB = await b.eval('Cabine.objetos(C, 0.01)[0].giros[1][0]');
+  await a.shot('cabine-curva');
+  await a.key('w', 'keyUp');
+  await a.key('d', 'keyUp');
+  check(
+    'cabine: volante e velocímetro acompanham',
+    giros[0] > 0.5 && giros[1] > -2.2 && noB > -2.25,
+    giros.map((g) => g.toFixed(2)).join(' '),
+  );
+  await a.eval('C.v = 0; Cabine.olhar.vira = 0; true');
+  for (const [type, x] of [
+    ['mousePressed', 500],
+    ['mouseMoved', 560],
+    ['mouseMoved', 700],
+    ['mouseReleased', 700],
+  ])
+    await a.send('Input.dispatchMouseEvent', { type, x, y: 300, button: 'left', buttons: 1, clickCount: 1 });
+  check('cabine: arrastar olha em volta', (await a.eval('Cabine.olhar.vira')) > 0.5);
+  check(
+    'cabine: todos desenham sem erro da placa de vídeo',
+    await a.eval(
+      `(() => { const guarda = [C.modelo, C.quebrado]; const erros = []; for (let i = 0; i < 15; i++) for (const h of [12, 23]) { C.modelo = i; C.m = Veiculos.MODELOS[i]; Mundo.hora = h; render(0.02); const e = Cena.gl.getError(); if (e) erros.push(i + ':' + e); } [C.modelo, C.quebrado] = guarda; C.m = Veiculos.MODELOS[guarda[0]]; Mundo.hora = 12; return erros.length === 0; })()`,
+    ),
+  );
+  await a.hold(['c'], 60);
+  await sleep(300);
+  check(
+    'C volta para a câmera de fora',
+    await a.eval(
+      '!Cabine.ativa() && Cena.camera.dist > 10 && Math.hypot(Cena.camera.x - player.x, Cena.camera.y - player.y) < 6',
+    ),
+  );
+  await b.hold(['e'], 60);
+  await b.waitFor('!Mundo.carro()', 3000);
+  await sleep(300);
+  check('descer do carro volta para a câmera de fora', await b.eval('!Cabine.ativa() && !eraPorDentro'));
+  check(
+    'sem erros no console (cabine)',
+    a.errors.length === 0 && b.errors.length === 0,
+    [...a.errors, ...b.errors].slice(0, 3).join(' | '),
+  );
+}
 async function testarCelular(URL) {
   const p = await newPage(),
     pc = await newPage();
@@ -1064,6 +1158,7 @@ try {
     faz('mochila') && testarMochila(URL),
     faz('sala') && testarSala(URL),
     faz('celular') && testarCelular(URL),
+    faz('cabine') && testarCabine(URL),
   ]);
 } catch (e) {
   check('execução sem exceções', false, e.message);

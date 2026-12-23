@@ -75,6 +75,7 @@ const PUBLIC = [
   'sprites',
   'som.js',
   'veiculos.js',
+  'cabine.js',
   'mundo.js',
   'luz.js',
   'sala.js',

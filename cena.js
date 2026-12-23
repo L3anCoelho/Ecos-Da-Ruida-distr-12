@@ -25,6 +25,8 @@ const Cena = (() => {
     tanX = 1;
   /** zoom: pixels da página por metro no ponto focado. */
   function mirar(x, y, z, zoom) {
+    dentroDoCarro = false;
+    tanY = Math.tan(ABERTURA / 2);
     const a = camera,
       c = Math.cos(a.orbita),
       s = Math.sin(a.orbita),
@@ -68,9 +70,43 @@ const Cena = (() => {
       Math.abs(ponto(v, U)) < Math.max(0, d) * tanY + raio * 1.1
     );
   }
-  let longe = 300;
+  let longe = 300,
+    dentroDoCarro = false;
+  /**
+   * Câmera na cabeça de alguém: olho [x, y, z], para que lado olha (como a orbita), quanto
+   * levanta o olhar, campo de visão vertical e alcance (vale como a distância da outra câmera).
+   */
+  function primeiraPessoa(de, rumo, sobe, campo, alcance) {
+    const a = camera,
+      c = Math.cos(rumo),
+      s = Math.sin(rumo),
+      cs = Math.cos(sobe),
+      ss = Math.sin(sobe),
+      proporcao = a.largura / a.altura;
+    dentroDoCarro = true;
+    olho = de;
+    Object.assign(a, { x: de[0], y: de[1], z: de[2], dist: alcance, orbita: rumo });
+    // celular em pé: abre mais, senão só se vê o volante
+    tanY = Math.max(Math.tan(campo / 2), 0.5 / proporcao);
+    tanX = tanY * proporcao;
+    R = [c, s, 0];
+    D = [s * cs, -c * cs, ss];
+    U = [-s * ss, c * ss, cs];
+  }
 
-  const api = { gl, camera, INCLINA, mirar, naTela, noChao, visivel, MAX_LUZES, RAIOS, ok: !!gl };
+  const api = {
+    gl,
+    camera,
+    INCLINA,
+    mirar,
+    primeiraPessoa,
+    naTela,
+    noChao,
+    visivel,
+    MAX_LUZES,
+    RAIOS,
+    ok: !!gl,
+  };
   if (!gl) return { ...api, desenhar() {}, medir() {}, modelo() {}, esquecer() {}, quadras: 0, frente: D };
 
   // ------------------------------------------------------------ programas
@@ -84,6 +120,8 @@ const Cena = (() => {
   uniform vec2 giro;    // cosseno e seno
   uniform vec4 ossos;   // pernas e braços (rad)
   uniform vec4 corpo;   // quadril, ombro, inclinação, queda
+  uniform vec4 eixos[5]; // peças do carro por dentro (ossos 5 a 9): pivô e inclinação
+  uniform vec2 giros[5]; // giro de frente e tombo de cada uma
   out vec3 mundo, local;
   out vec4 noSol;
   flat out vec3 base;
@@ -99,6 +137,14 @@ const Cena = (() => {
     if (osso > .5 && osso < 4.5) {
       int i = int(osso) - 1;
       vira(p, i < 2 ? corpo.x : corpo.y, ossos[i]);
+    }
+    if (osso > 4.5) {
+      int i = int(osso) - 5;
+      float c = cos(giros[i].x), s = sin(giros[i].x);
+      p -= eixos[i].xyz;
+      p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c);
+      vira(p, 0., -eixos[i].w - giros[i].y);
+      p += eixos[i].xyz;
     }
     if ((osso < .5 || osso > 2.5) && corpo.z != 0.) vira(p, corpo.x, -corpo.z);
     if (corpo.w != 0.) { vira(p, .1, corpo.w); p.z += abs(corpo.w) * .06; }
@@ -122,7 +168,7 @@ const Cena = (() => {
   uniform vec4 recorte;  // centro e raio na tela, distância do foco
   uniform vec4 tinta;
   uniform vec3 ajuste;   // força da sombra, tem mapa de sombra, tempo
-  uniform float noite, neblina, passoSombra, recorta;
+  uniform float noite, neblina, passoSombra, recorta, nevoa;
   uniform int luzes;
   uniform vec4 luzA[${MAX_LUZES}]; // posição e alcance
   uniform vec4 luzB[${MAX_LUZES}]; // cor e abertura do facho (cosseno; -2 = todos os lados)
@@ -159,6 +205,9 @@ const Cena = (() => {
     } else if (estilo > 7.5 && estilo < 8.5) {
       float fila = floor(l.z * 5.);
       t += (fract(l.z * 5.) < .10 || fract((l.x + l.y) * 3. + fila * .5) < .08 ? -.13 : .035) * fino;
+    } else if (estilo > 8.5) {
+      // por dentro do carro: grão miúdo, visto de perto
+      t = (acaso(floor(l * 90.)) * .09 - .045) * (1. - smoothstep(.008, .03, max(fwidth(l.x) + fwidth(l.y), fwidth(l.z))));
     }
     return t;
   }
@@ -213,7 +262,7 @@ const Cena = (() => {
     vec3 sobra = max(luz - 1., 0.); // luz forte clareia sem estourar em branco
     cor *= min(luz, vec3(1.)) + sobra / (1. + sobra * 1.7);
     cor = mix(cor, tinta.rgb, tinta.a);
-    cor = mix(cor, ceu, smoothstep(neblina, neblina * 2.4, fundo) * .7);
+    cor = mix(cor, ceu, smoothstep(neblina, neblina * 2.4, fundo) * nevoa);
     saida = vec4(cor, 1.);
   }`;
   const VAZIO = `#version 300 es
@@ -239,6 +288,45 @@ const Cena = (() => {
     float d = length(gl_PointCoord - .5) * 2., f = max(0., 1. - d);
     saida = vec4(cor.rgb * cor.a * f * f, 1.);
   }`;
+  // Céu de verdade, só para quem olha de dentro do carro: horizonte, nuvens, sol e estrelas.
+  const CEU_V = `#version 300 es
+  precision highp float;
+  uniform vec3 direita, cima, frente;
+  out vec3 raio;
+  void main() {
+    vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+    raio = frente + direita * p.x + cima * p.y;
+    gl_Position = vec4(p, 0., 1.);
+  }`;
+  const CEU_F = `#version 300 es
+  precision highp float;
+  in vec3 raio;
+  uniform vec3 ceu, sol;
+  uniform float noite, tempo;
+  out vec4 saida;
+  float acaso(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
+  float ruido(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    return mix(mix(acaso(i), acaso(i + vec2(1, 0)), f.x), mix(acaso(i + vec2(0, 1)), acaso(i + 1.), f.x), f.y);
+  }
+  void main() {
+    vec3 d = normalize(raio);
+    float alto = max(0., d.z), degrau = floor(sqrt(alto) * 22.) / 22.;
+    vec3 cor = mix(ceu * 1.08, ceu * vec3(.55, .78, 1.08), degrau);
+    float perto = dot(d, sol);
+    cor += mix(vec3(1., .72, .4), vec3(.5, .55, .7), noite) * (step(.9985, perto) * .8 + pow(max(perto, 0.), 40.) * .16);
+    if (d.z > .02) {
+      vec2 p = floor(d.xy / (d.z + .12) * 26.) / 26. + tempo * .004;
+      float n = ruido(p * 1.6) * .6 + ruido(p * 4.1) * .28 + ruido(p * 9.) * .12;
+      cor = mix(cor, mix(ceu * 1.45 + .06, ceu * 1.3, step(n, .62)), step(.55, n) * smoothstep(.02, .2, d.z) * .75);
+      vec2 e = floor(d.xy / (d.z + .4) * 90.);
+      vec3 h = fract(vec3(e.xyx) * .1031); // sorteio sem desenho repetido
+      h += dot(h, h.yzx + 33.33);
+      cor += step(.995, fract((h.x + h.y) * h.z)) * step(n, .55) * noite * (.3 + .5 * fract(h.x * 9.));
+    }
+    saida = vec4(cor, 1.);
+  }`;
   function programa(vs, fs) {
     const p = gl.createProgram();
     for (const [tipo, fonte] of [
@@ -262,7 +350,9 @@ const Cena = (() => {
   }
   const cores = programa(VERTICE, CORES),
     fundura = programa(VERTICE, VAZIO),
-    brilho = programa(BRILHO_V, BRILHO_F);
+    brilho = programa(BRILHO_V, BRILHO_F),
+    abobada = programa(CEU_V, CEU_F),
+    vaoVazio = gl.createVertexArray();
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
 
@@ -458,6 +548,10 @@ const Cena = (() => {
     gl.uniform4fv(u.ossos, o.ossos || ZERO);
     gl.uniform4fv(u.corpo, o.corpo || ZERO);
     if (comTinta) gl.uniform4fv(u.tinta, o.tinta || SEM_TINTA);
+    if (o.eixos) {
+      gl.uniform4fv(u.eixos, o.eixos.flat());
+      gl.uniform2fv(u.giros, o.giros.flat());
+    }
     gl.bindVertexArray(o.m.vao);
     gl.drawArrays(gl.TRIANGLES, 0, o.m.n);
   }
@@ -479,9 +573,8 @@ const Cena = (() => {
   }
   const matVisao = new Float32Array(16),
     matSol = new Float32Array(16);
-  function calcularVisao() {
-    const perto = Math.max(1, camera.dist * 0.12),
-      A = (longe + perto) / (longe - perto),
+  function calcularVisao(perto = Math.max(1, camera.dist * 0.12)) {
+    const A = (longe + perto) / (longe - perto),
       B = (-2 * longe * perto) / (longe - perto);
     const linha = (v, k) => [v[0] * k, v[1] * k, v[2] * k, -ponto(v, olho) * k];
     const X = linha(R, 1 / tanX),
@@ -522,12 +615,13 @@ const Cena = (() => {
     ultimas = 0;
   /**
    * q: { ambiente, sol, forca, noite, ceu, tempo, lado (px da sombra ou 0), luzes, objetos,
-   *      brilhos, foco: {x,y,z}, raioRecorte (px da página), menosCasa, tudo }
+   *      brilhos, foco: {x,y,z}, raioRecorte (px da página), menosCasa, tudo,
+   *      cabine: objetos do carro visto por dentro, desenhados por cima de tudo }
    */
   function desenhar(q) {
     quadroN++;
     longe = Math.min(420, camera.dist * 3.2 + 60);
-    calcularVisao();
+    calcularVisao(dentroDoCarro ? 0.35 : undefined);
     const lista = quadrasVisiveis(q.tudo),
       menos = q.menosCasa ?? null,
       esc = tela.height / camera.altura;
@@ -559,6 +653,27 @@ const Cena = (() => {
     gl.viewport(0, 0, tela.width, tela.height);
     gl.clearColor(...q.ceu, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (dentroDoCarro) {
+      const s = abobada.u;
+      gl.useProgram(abobada.p);
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform3fv(
+        s.direita,
+        R.map((v) => v * tanX),
+      );
+      gl.uniform3fv(
+        s.cima,
+        U.map((v) => v * tanY),
+      );
+      gl.uniform3fv(s.frente, D);
+      gl.uniform3fv(s.ceu, q.ceu);
+      gl.uniform3fv(s.sol, q.sol);
+      gl.uniform1f(s.noite, q.noite);
+      gl.uniform1f(s.tempo, q.tempo % 5000);
+      gl.bindVertexArray(vaoVazio);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
     gl.useProgram(cores.p);
     const u = cores.u;
     gl.activeTexture(gl.TEXTURE0);
@@ -577,6 +692,7 @@ const Cena = (() => {
     gl.uniform3f(u.ajuste, q.forca, comSombra ? 1 : 0, q.tempo % 1000);
     gl.uniform1f(u.noite, q.noite);
     gl.uniform1f(u.neblina, camera.dist * 1.35 + 25);
+    gl.uniform1f(u.nevoa, dentroDoCarro ? 0.96 : 0.7);
     gl.uniform1f(u.passoSombra, 1 / Math.max(1, ladoSombra));
     const n = Math.min(MAX_LUZES, q.luzes.length);
     gl.uniform1i(u.luzes, n);
@@ -631,6 +747,17 @@ const Cena = (() => {
       gl.drawArrays(gl.POINTS, 0, q.brilhos.length);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+    // ---- o carro por dentro: bem perto do olho, com a sua própria profundidade
+    if (q.cabine?.length) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      calcularVisao(0.03);
+      gl.useProgram(cores.p);
+      gl.uniformMatrix4fv(u.visao, false, matVisao);
+      gl.uniform1f(u.recorta, 0);
+      // a luz entra pelos vidros: a sombra do teto pesa menos aqui dentro
+      gl.uniform3f(u.ajuste, q.forca * 0.5, comSombra ? 1 : 0, q.tempo % 1000);
+      for (const o of q.cabine) objeto(u, o, true);
     }
     gl.bindVertexArray(null);
   }

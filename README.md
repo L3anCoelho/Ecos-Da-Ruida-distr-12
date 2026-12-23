@@ -20,6 +20,7 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `sprites/`, `interface/`   | ícones, retratos, botões e logo; em `sprites/originais/` estão as folhas completas, que a página não carrega |
 | `mundo.js`                 | portas, cargas, ações da tela, hora do dia e o que é igual para todos                                        |
 | `veiculos.js`              | física dos carros, carroças, engate e guincho                                                                |
+| `cabine.js`                | carros por dentro: volante, painel, câmbio, rádio e bancos dos 15 veículos, e a câmera do banco              |
 | `luz.js`                   | hora do dia, sol, postes, janelas, faróis e lanterna                                                         |
 | `som.js`                   | sons gerados pelo navegador                                                                                  |
 | `sala.js`, `lib/`          | salas online direto entre navegadores (PeerJS)                                                               |
@@ -52,6 +53,7 @@ Na tela inicial, escolha apelido, personagem e o modo:
 | B                | Mochila                                                                   |
 | E                | Entrar e sair de casas e carros                                           |
 | C / X            | Fechar ou abrir a porta / trancar ou destrancar                           |
+| C no carro       | Ver de dentro ou de fora do carro (arraste para olhar em volta)           |
 | L                | Luz da casa; farol do carro                                               |
 | G                | Engatar ou soltar carroça; guinchar carro                                 |
 | Q / Z            | Pegar itens, pegar e largar volumes / comer ou beber o volume             |
@@ -100,7 +102,7 @@ computador, abra com `?toque=1` no fim do endereço.
 ### Personagem, veículo ou item novo
 
 - Personagem: some uma linha em `actors` (`arte.js`) e na `LISTA` do `personagens.js`.
-- Veículo: some uma linha em `vehicles` (`arte.js`). O mapa e a física usam as medidas dele.
+- Veículo: some uma linha em `vehicles` (`arte.js`) e uma em `ACABAMENTO` (`cabine.js`, o interior). O mapa e a física usam as medidas dele.
 - Item: some em `objects` (`arte.js`) e em `ITENS` (`mochila.js`); a receita vai em `RECEITAS`.
 - Depois rode `python tools/sprites.py` para refazer os ícones (precisa de Node.js e Pillow).
 

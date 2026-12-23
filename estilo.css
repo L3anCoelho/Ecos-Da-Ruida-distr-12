@@ -78,7 +78,7 @@ h3 {
   flex: none;
   width: 20px;
   height: 20px;
-  background: url(interface/icones.png) calc(var(--n) * 100% / 25) 0 / 2600% 100%;
+  background: url(interface/icones.png) calc(var(--n) * 100% / 26) 0 / 2700% 100%;
   image-rendering: pixelated;
 }
 /* ordem da lista ICONES do tools/sprites.py */
@@ -159,6 +159,9 @@ h3 {
 }
 .ic-amigos {
   --n: 25;
+}
+.ic-olho {
+  --n: 26;
 }
 /* desenho de item da mochila (sprites/itens.png) */
 .icone {
@@ -434,6 +437,15 @@ main {
   display: block;
   font-size: 12px;
   color: var(--apagado);
+}
+
+/* dentro do carro os botões encolhem e a foto some, para o painel aparecer */
+.cabine .action .botao span,
+.cabine #fotoCarro {
+  display: none;
+}
+.cabine .painelCarro {
+  width: 140px;
 }
 
 /* Ações e avisos (centro) */

@@ -765,6 +765,7 @@ const Mundo = (() => {
         }
         por('L', meu.farol ? 'Apagar farol' : 'Acender farol', () => pedir({ k: 'farol', i: meu.i }));
       }
+      por('C', Cabine.ativa() ? 'Ver de fora' : 'Ver de dentro', Cabine.trocar);
       por('H', 'Buzinar', () => pedir({ k: 'buzina', i: meu.i }));
       return l;
     }

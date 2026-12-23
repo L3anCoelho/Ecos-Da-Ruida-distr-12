@@ -617,7 +617,8 @@
     }
     const c = Mundo.carro(),
       p = casa === null && c ? c : player;
-    nome(p.x, p.y, alturaDoNome(c, myId), myName, true, voice.enabled, voice.speaking, myBubble);
+    if (!Cabine.ativa())
+      nome(p.x, p.y, alturaDoNome(c, myId), myName, true, voice.enabled, voice.speaking, myBubble);
     g.restore();
   };
 
