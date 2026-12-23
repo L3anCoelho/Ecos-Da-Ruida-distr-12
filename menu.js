@@ -117,6 +117,7 @@ const Menu = (() => {
     if (__online.connected) __online.sair();
     comecar();
     fechar();
+    avisarPlaca();
   };
 
   // ------------------------------------------------------------ online
@@ -190,6 +191,10 @@ const Menu = (() => {
   };
 
   // ------------------------------------------------------------ gráficos (no menu e na pausa)
+  function avisarPlaca() {
+    if (Graficos.v.visual === 'novo' && !Cenario3D.ativo())
+      Mundo.aviso('O visual novo precisa de placa de vídeo. Ligue a aceleração gráfica do navegador.');
+  }
   const linha = (texto, campo) => {
     const l = document.createElement('label');
     l.append(Object.assign(document.createElement('span'), { textContent: texto }), campo);
@@ -213,6 +218,20 @@ const Menu = (() => {
         ['false', 'Desligado'],
       ];
     caixa.append(
+      linha(
+        'Visual',
+        escolha(
+          [
+            ['novo', 'Novo (3D pixelado)'],
+            ['anterior', 'Anterior (mais leve)'],
+          ],
+          () => v.visual,
+          (x) => {
+            Graficos.mudar({ visual: x });
+            avisarPlaca();
+          },
+        ),
+      ),
       linha(
         'Qualidade',
         escolha(

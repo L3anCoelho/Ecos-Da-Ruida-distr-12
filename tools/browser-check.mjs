@@ -1,9 +1,10 @@
 // Teste do jogo (index.html + jogo.js + online.js) no Chrome/Edge headless.
 // Verifica: carrega sem erros, o sobrevivente anda e corre, o modo online
 // conecta dois jogadores, sincroniza posição, chat de texto e voz WebRTC; câmera e
-// gráficos, portas, carros, guincho e carga; mochila, armas e montagem; e uma sala host + convidado (PeerJS local).
+// gráficos, portas, carros, guincho e carga; mochila, armas e montagem; o visual novo no mapa inteiro;
+// uma sala host + convidado (PeerJS local); os controles de celular; e a câmera de dentro do carro.
 // Uso: npm run test:browser            (tudo; banco em memória, não grava no Supabase)
-//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, sala, celular ou cabine)
+//      npm run test:browser -- base    (só uma parte: base, mundo, mochila, visual, sala, celular ou cabine)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1134,6 +1135,108 @@ async function testarCelular(URL) {
   );
 }
 
+// Visual novo (cenario3d.js). Sem placa de vídeo ele fica desligado; aqui é ligado à força.
+async function testarVisual(URL) {
+  const p = await newPage();
+  await p.send('Page.navigate', { url: URL + '&forcar3d=1' });
+  check(
+    'visual novo liga sozinho',
+    await p.waitFor("window.Cenario3D?.estado.chamadas > 0 && typeof Menu !== 'undefined'", 60000),
+  );
+  await p.eval(LEVE);
+  await p.eval("for (const z of infected) z.estado = 'morto'; Mundo.hora = 15; true");
+  // vai para um lugar e desenha: nada pode faltar na tela
+  const ir = (x, y, z = 14) =>
+    `player.x = cx = ${x}; player.y = cy = ${y}; zoom = zoomAlvo = ${z}; render(0.02); render(0.02);`;
+  check(
+    'a câmera do visual novo é a mesma da cena.js',
+    await p.eval(`(() => { ${ir(262, -60, 36)}
+      const c = Cenario3D._teste.camera(), m = c.projectionMatrix.clone().multiply(c.matrixWorldInverse).elements, a = Cena.camera;
+      let pior = 0;
+      for (const [x, y, z] of [[262, -60, 0], [270, -52, 2], [255, -70, 5], [262, -45, 1]]) {
+        const v = [x, z, y], q = [0, 1, 3].map((i) => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
+        const [u, w] = Cena.naTela(x, y, z);
+        pior = Math.max(pior, Math.hypot((q[0] / q[2] / 2 + 0.5) * a.largura - u, (0.5 - q[1] / q[2] / 2) * a.altura - w));
+      }
+      return pior < 0.5; })()`),
+  );
+  const volta = await p.eval(`(() => { let n = 0, falta = 0, desligou = 0;
+    for (let y = -800; y <= 740; y += 220) for (let x = -790; x <= 800; x += 265) {
+      ${ir('x', 'y')}
+      n++; falta += Cenario3D.estado.falta; desligou += Cenario3D.ativo() ? 0 : 1;
+    }
+    return { n, falta, desligou, guardados: Cenario3D.estado.pedacos }; })()`);
+  check(
+    'o mapa inteiro aparece no visual novo',
+    volta.falta === 0 && volta.desligou === 0 && volta.guardados <= 176,
+    `${volta.n} lugares, ${volta.falta} pedaços faltando`,
+  );
+  check(
+    'dirigir a 90 km/h não abre buracos no mapa',
+    await p.eval(`(() => { ${ir(-300, -60, 30)}
+      const R = Cenario3D._teste.renderer(), desenha = R.render;
+      R.render = () => {}; // só a montagem interessa aqui
+      for (let k = 0; k < 40; k++) render(1 / 60); // parado, antes de sair
+      let falta = 0;
+      for (let k = 0; k < 500; k++) { player.x = cx = player.x + 25 / 60; render(1 / 60); falta += Cenario3D.estado.falta; }
+      R.render = desenha;
+      return falta === 0; })()`),
+  );
+  check(
+    'todos os veículos têm modelo no visual novo',
+    await p.eval(`art.vehicles.every((_, i) => ['0', '1'].every((q) =>
+      Cenario3D.modelo('carro-' + i + '-' + q).malha.geometry.attributes.position.count > 200))`),
+  );
+  // dentro de casa: some só a casa em que se está e aparece o interior
+  await p.eval(`{ ${ir(262, -60, 36)}
+    const o = nearby([player.x - 30, player.y - 30, player.x + 30, player.y + 30]).find((o) => o.type === 'house' && Mundo.entrada(o));
+    const e = Mundo.entrada(o); player.x = e.px; player.y = e.py; } updateUI(); true`);
+  await p.hold(['e'], 60);
+  check(
+    'dentro de casa o telhado some e o interior aparece',
+    await p.eval(`(() => { render(0.02); const T = Cenario3D._teste;
+      return !!indoors && T.U.uSemCasa.value === indoors.id + 1 && T.modelos.get('comodo').n === 1; })()`),
+  );
+  await p.shot('10-visual-casa');
+  await p.hold(['e'], 60);
+  check(
+    'à noite os postes acendem no visual novo',
+    await p.eval(`(() => { Mundo.hora = 22; const o = nearby([150, -160, 380, 40]).find((o) => o.type === 'pole' && Luz.posteAceso(o));
+      player.x = cx = o.x + 2; player.y = cy = o.y + 2; render(0.02); render(0.02); return Cenario3D._teste.U.uLuzes.value > 0; })()`),
+  );
+  await p.shot('11-visual-noite');
+  // o interior do carro (cena.js) vai na frente da rua (cenario3d.js)
+  await p.eval(`{ const C = window.C = Veiculos.lista.find((c) => c.type === 'car' && !c.quebrado && c.m.a < 2.4);
+    [player.x, player.y] = Veiculos.noMundo(C, 0, C.m.l + 0.6); Mundo.hora = 10; updateUI(); Mundo.usar('e'); }; true`);
+  await p.waitFor('Mundo.carro() === C', 4000);
+  await p.hold(['c'], 60);
+  check(
+    'visual novo: a primeira pessoa mostra o interior e a rua',
+    await p.eval(`(() => { for (let i = 0; i < 3; i++) render(0.02);
+      const s = document.getElementById('scene'), c = document.createElement('canvas'), k = c.getContext('2d');
+      c.width = s.width; c.height = s.height; k.drawImage(s, 0, 0);
+      const a = (x, y) => k.getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1).data[3];
+      return Cabine.ativa() && Cenario3D.ativo() && a(0.5, 0.95) === 255 && a(0.4, 0.3) === 0 &&
+        getComputedStyle(document.getElementById('cena3d')).zIndex === '-1' &&
+        [...Cenario3D._teste.modelos.keys()].some((n) => n.startsWith('sombra-')); })()`),
+  );
+  await p.shot('12-visual-cabine');
+  await p.hold(['c'], 60);
+  check(
+    'visual novo: C volta para a câmera de fora',
+    await p.eval(
+      `render(0.02); !Cabine.ativa() && getComputedStyle(document.getElementById('cena3d')).zIndex === 'auto'`,
+    ),
+  );
+  check(
+    'dá para voltar ao visual anterior e retornar',
+    await p.eval(`(() => { const t = document.getElementById('cena3d');
+      Graficos.mudar({ visual: 'anterior' }); render(0.02); const a = t.hidden && !Cenario3D.ativo() && Cena.quadras > 0;
+      Graficos.mudar({ visual: 'novo' }); render(0.02); return a && !t.hidden && Cenario3D.ativo(); })()`),
+  );
+  check('visual novo sem erros no console', p.errors.length === 0, p.errors.slice(0, 2).join(' | '));
+}
+
 try {
   for (let i = 0; i < 100; i++) {
     try {
@@ -1156,6 +1259,7 @@ try {
     faz('base') && testarBase(URL),
     faz('mundo') && testarMundo(URL),
     faz('mochila') && testarMochila(URL),
+    faz('visual') && testarVisual(URL),
     faz('sala') && testarSala(URL),
     faz('celular') && testarCelular(URL),
     faz('cabine') && testarCabine(URL),

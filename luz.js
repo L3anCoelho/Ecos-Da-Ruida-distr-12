@@ -137,6 +137,7 @@ const Luz = (() => {
   function coletar(foco, raio) {
     const esc = escuro(),
       nivel = Graficos.v.luz,
+      novo = !!window.Cenario3D?.ativo(),
       luzes = [],
       brilhos = [];
     const por = (l, peso = 0) => {
@@ -170,15 +171,17 @@ const Luz = (() => {
       const r = raio + 12;
       for (const o of nearby([foco.x - r, foco.y - r, foco.x + r, foco.y + r])) {
         if (o.type === 'pole' && posteAceso(o)) {
-          const l = { x: o.x + 0.78, y: o.y, z: 5.1, R: 14, cor: sodio, forca: 1.25 * esc };
+          // no visual novo o braço do poste aponta para a rua
+          const [lx, ly, lz] = novo ? Cenario3D.lampada(o) : [o.x + 0.78, o.y, 5.1],
+            l = { x: lx, y: ly, z: lz, R: 14, cor: sodio, forca: 1.25 * esc };
           if (nivel === 2) {
             if (guardados.size > 1500) guardados.clear();
-            if (!guardados.has(o.id))
-              guardados.set(o.id, alcance(l.x, l.y, l.R, paredes(l.x, l.y, l.R, false)));
-            l.paredes = guardados.get(o.id);
+            const k = o.id * 2 + Number(novo);
+            if (!guardados.has(k)) guardados.set(k, alcance(l.x, l.y, l.R, paredes(l.x, l.y, l.R, false)));
+            l.paredes = guardados.get(k);
           }
           por(l);
-          brilha(l.x, l.y, 5.12, 1.9, sodio, 0.75 * esc);
+          brilha(l.x, l.y, l.z + 0.02, 1.9, sodio, 0.75 * esc);
         } else if (o.type === 'house' && Mundo.porta(o.id).luz && (!indoors || o !== indoors)) {
           const e = Mundo.entrada(o),
             aberta = Mundo.porta(o.id).aberta;

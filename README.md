@@ -9,7 +9,10 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `index.html`, `estilo.css` | página e visual do jogo                                                                                      |
 | `jogo.js`                  | o jogo: colisão, sobrevivente, câmera, controles, mapa e o que aparece em cada quadro                        |
-| `cena.js`                  | quem desenha (WebGL 2): câmera, sombra do sol, luzes da noite e modelos                                      |
+| `cena.js`                  | câmera (usada pelos dois visuais) e o visual anterior (WebGL 2)                                              |
+| `cenario3d.js`             | visual novo, no mapa inteiro (Three.js): chão, água, luz, sombras e o que se mexe                            |
+| `cenario3d-modelos.js`     | casas, comércios, ruínas, paróquia, 15 veículos, árvores, postes, pontes e trilhos do visual novo            |
+| `cenario3d-texturas.js`    | texturas em pixel art do visual novo, pintadas quando o jogo abre                                            |
 | `cidade.js`                | casas, ruas, rios, interiores e o que fica espalhado, a partir do `bairro.js`                                |
 | `arte.js`                  | modelos 3D: pessoas, infectados, 15 veículos, itens, cargas e portas                                         |
 | `mochila.js`               | mochila: itens, armas, montagem e doação                                                                     |
@@ -23,7 +26,8 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `cabine.js`                | carros por dentro: volante, painel, câmbio, rádio e bancos dos 15 veículos, e a câmera do banco              |
 | `luz.js`                   | hora do dia, sol, postes, janelas, faróis e lanterna                                                         |
 | `som.js`                   | sons gerados pelo navegador                                                                                  |
-| `sala.js`, `lib/`          | salas online direto entre navegadores (PeerJS)                                                               |
+| `sala.js`                  | salas online direto entre navegadores (PeerJS)                                                               |
+| `lib/`                     | bibliotecas: PeerJS e Three.js                                                                               |
 | `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                                         |
 | `bairro.js`                | o mapa da Vila Itaim (não alterar)                                                                           |
 | `salinas-leste.js`         | fachada da Rua Salinas desenhada a partir dos panoramas (referência; a página não carrega)                   |
@@ -102,9 +106,29 @@ computador, abra com `?toque=1` no fim do endereço.
 ### Personagem, veículo ou item novo
 
 - Personagem: some uma linha em `actors` (`arte.js`) e na `LISTA` do `personagens.js`.
-- Veículo: some uma linha em `vehicles` (`arte.js`) e uma em `ACABAMENTO` (`cabine.js`, o interior). O mapa e a física usam as medidas dele.
+- Veículo: some uma linha em `vehicles` (`arte.js`) e uma em `ACABAMENTO` (`cabine.js`, o interior). O
+  mapa e a física usam as medidas dele; o visual novo escolhe a forma pelo tipo (`FORMA`, no
+  `cenario3d-modelos.js`).
 - Item: some em `objects` (`arte.js`) e em `ITENS` (`mochila.js`); a receita vai em `RECEITAS`.
 - Depois rode `python tools/sprites.py` para refazer os ícones (precisa de Node.js e Pillow).
+
+## Visual do cenário
+
+O visual novo (3D pixelado) vale para o mapa inteiro e já vem ligado. Em **Gráficos e som >
+Visual** dá para voltar ao anterior, que é mais leve. Sem placa de vídeo o jogo usa o anterior
+sozinho.
+
+- O mapa é montado em pedaços de 48 m, perto da câmera e aos poucos. Cada pedaço tem uma versão
+  completa (perto) e uma leve (longe).
+- As casas saem da planta de cada construção (`bairro.js`) e da mesma porta que o jogo usa. O
+  que é parede no jogo é parede no desenho; nada aqui muda colisão, zumbis ou carros.
+- A cor, o telhado, o quintal e o comércio de cada casa são sorteados pelo número dela: ficam
+  sempre iguais para todos.
+- Pessoas, infectados, itens e cargas são os modelos do `arte.js`.
+- De dentro do carro, a rua sai do `cenario3d.js` e o interior (`cabine.js`) é desenhado pela `cena.js` na
+  tela da frente, que fica transparente nos vidros.
+- O que cada nível de qualidade liga está na tabela `NIVEL`, no começo do `cenario3d.js`.
+- Para testar em computador sem placa de vídeo: `index.html?forcar3d=1` (fica lento).
 
 ## Zumbis
 
@@ -180,7 +204,7 @@ O `bairro.js` (o mapa) fica de fora da formatação (`.prettierignore`).
 
 ```
 npm run test:browser    # jogo, zumbis, casas, carros e online com dois jogadores (banco em memória)
-                        # só uma parte: npm run test:browser -- base | mundo | mochila | sala
+                        # só uma parte: npm run test:browser -- base | mundo | mochila | visual | sala
 npm run test:server     # servidor (banco em memória)
 npm run test:supabase   # teste ao vivo no Supabase (cria um jogador "teste_xxxxxx")
 ```

@@ -6,12 +6,37 @@ const Cena = (() => {
   const tela = document.getElementById('scene');
   const gl = tela.getContext('webgl2', {
     antialias: false,
-    alpha: false,
+    alpha: true, // transparente só quando o cenario3d.js desenha a rua atrás do carro visto por dentro
     powerPreference: 'high-performance',
   });
   const MAX_LUZES = 24,
     RAIOS = 256, // direções medidas em volta de cada luz para saber onde há parede
     ABERTURA = 0.42; // campo de visão vertical (rad): lente longa, como na TV
+
+  // Céu visto de dentro do carro: nuvens, sol, lua e estrelas. O cenario3d.js usa o mesmo.
+  const GLSL_CEU = /* glsl */ `
+  float acaso(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
+  float ruido(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3. - 2. * f);
+    return mix(mix(acaso(i), acaso(i + vec2(1, 0)), f.x), mix(acaso(i + vec2(0, 1)), acaso(i + 1.), f.x), f.y);
+  }
+  vec3 pintarCeu(vec3 d, vec3 ceu, vec3 sol, float noite, float tempo) {
+    float alto = max(0., d.z), degrau = floor(sqrt(alto) * 22.) / 22.;
+    vec3 cor = mix(ceu * 1.08, ceu * vec3(.55, .78, 1.08), degrau);
+    float perto = dot(d, sol);
+    cor += mix(vec3(1., .72, .4), vec3(.5, .55, .7), noite) * (step(.9985, perto) * .8 + pow(max(perto, 0.), 40.) * .16);
+    if (d.z > .02) {
+      vec2 p = floor(d.xy / (d.z + .12) * 26.) / 26. + tempo * .004;
+      float n = ruido(p * 1.6) * .6 + ruido(p * 4.1) * .28 + ruido(p * 9.) * .12;
+      cor = mix(cor, mix(ceu * 1.45 + .06, ceu * 1.3, step(n, .62)), step(.55, n) * smoothstep(.02, .2, d.z) * .75);
+      vec2 e = floor(d.xy / (d.z + .4) * 90.);
+      vec3 h = fract(vec3(e.xyx) * .1031); // sorteio sem desenho repetido
+      h += dot(h, h.yzx + 33.33);
+      cor += step(.995, fract((h.x + h.y) * h.z)) * step(n, .55) * noite * (.3 + .5 * fract(h.x * 9.));
+    }
+    return cor;
+  }`;
 
   // ------------------------------------------------------------ câmera
   // orbita: para que lado olha. inclina: altura da câmera (0 = rente ao chão).
@@ -33,6 +58,7 @@ const Cena = (() => {
       ci = Math.cos(a.inclina),
       si = Math.sin(a.inclina);
     Object.assign(a, { x, y, z, dist: a.altura / 2 / zoom / tanY });
+    longe = Math.min(420, a.dist * 3.2 + 60);
     tanX = (tanY * a.largura) / a.altura;
     R = [c, s, 0];
     D = [s * ci, -c * ci, -si];
@@ -84,6 +110,7 @@ const Cena = (() => {
       ss = Math.sin(sobe),
       proporcao = a.largura / a.altura;
     dentroDoCarro = true;
+    longe = Math.min(420, alcance * 3.2 + 60);
     olho = de;
     Object.assign(a, { x: de[0], y: de[1], z: de[2], dist: alcance, orbita: rumo });
     // celular em pé: abre mais, senão só se vê o volante
@@ -97,6 +124,7 @@ const Cena = (() => {
   const api = {
     gl,
     camera,
+    GLSL_CEU,
     INCLINA,
     mirar,
     primeiraPessoa,
@@ -107,7 +135,17 @@ const Cena = (() => {
     RAIOS,
     ok: !!gl,
   };
-  if (!gl) return { ...api, desenhar() {}, medir() {}, modelo() {}, esquecer() {}, quadras: 0, frente: D };
+  if (!gl)
+    return {
+      ...api,
+      desenhar() {},
+      medir() {},
+      modelo() {},
+      modeloProprio() {},
+      esquecer() {},
+      quadras: 0,
+      frente: D,
+    };
 
   // ------------------------------------------------------------ programas
   const VERTICE = `#version 300 es
@@ -304,29 +342,8 @@ const Cena = (() => {
   uniform vec3 ceu, sol;
   uniform float noite, tempo;
   out vec4 saida;
-  float acaso(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85); }
-  float ruido(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3. - 2. * f);
-    return mix(mix(acaso(i), acaso(i + vec2(1, 0)), f.x), mix(acaso(i + vec2(0, 1)), acaso(i + 1.), f.x), f.y);
-  }
-  void main() {
-    vec3 d = normalize(raio);
-    float alto = max(0., d.z), degrau = floor(sqrt(alto) * 22.) / 22.;
-    vec3 cor = mix(ceu * 1.08, ceu * vec3(.55, .78, 1.08), degrau);
-    float perto = dot(d, sol);
-    cor += mix(vec3(1., .72, .4), vec3(.5, .55, .7), noite) * (step(.9985, perto) * .8 + pow(max(perto, 0.), 40.) * .16);
-    if (d.z > .02) {
-      vec2 p = floor(d.xy / (d.z + .12) * 26.) / 26. + tempo * .004;
-      float n = ruido(p * 1.6) * .6 + ruido(p * 4.1) * .28 + ruido(p * 9.) * .12;
-      cor = mix(cor, mix(ceu * 1.45 + .06, ceu * 1.3, step(n, .62)), step(.55, n) * smoothstep(.02, .2, d.z) * .75);
-      vec2 e = floor(d.xy / (d.z + .4) * 90.);
-      vec3 h = fract(vec3(e.xyx) * .1031); // sorteio sem desenho repetido
-      h += dot(h, h.yzx + 33.33);
-      cor += step(.995, fract((h.x + h.y) * h.z)) * step(n, .55) * noite * (.3 + .5 * fract(h.x * 9.));
-    }
-    saida = vec4(cor, 1.);
-  }`;
+  ${GLSL_CEU}
+  void main() { saida = vec4(pintarCeu(normalize(raio), ceu, sol, noite, tempo), 1.); }`;
   function programa(vs, fs) {
     const p = gl.createProgram();
     for (const [tipo, fonte] of [
@@ -417,11 +434,18 @@ const Cena = (() => {
   const modelos = new Map();
   /** Modelo guardado por nome; "fazer" só roda na primeira vez. */
   function modelo(nome, fazer) {
+    // com o visual novo ligado, quem guarda e desenha os modelos é o cenario3d.js
+    if (window.Cenario3D?.ativo()) return Cenario3D.modelo(nome, fazer);
+    return modeloProprio(nome, fazer);
+  }
+  /** O interior dos carros é sempre desenhado aqui, nos dois visuais. */
+  function modeloProprio(nome, fazer) {
     let m = modelos.get(nome);
     if (!m) modelos.set(nome, (m = enviar(fazer())));
     return m;
   }
   function esquecer(nome) {
+    window.Cenario3D?.esquecer(nome);
     const m = modelos.get(nome);
     if (m) apagar(m);
     modelos.delete(nome);
@@ -611,69 +635,9 @@ const Cena = (() => {
     matSol[15] = 1;
   }
 
-  let quadroN = 0,
-    ultimas = 0;
-  /**
-   * q: { ambiente, sol, forca, noite, ceu, tempo, lado (px da sombra ou 0), luzes, objetos,
-   *      brilhos, foco: {x,y,z}, raioRecorte (px da página), menosCasa, tudo,
-   *      cabine: objetos do carro visto por dentro, desenhados por cima de tudo }
-   */
-  function desenhar(q) {
-    quadroN++;
-    longe = Math.min(420, camera.dist * 3.2 + 60);
-    calcularVisao(dentroDoCarro ? 0.35 : undefined);
-    const lista = quadrasVisiveis(q.tudo),
-      menos = q.menosCasa ?? null,
-      esc = tela.height / camera.altura;
-    ultimas = lista.length;
-
-    // ---- sombra: a cena vista do sol
-    const comSombra = q.lado > 0 && q.forca > 0.02;
-    if (comSombra) {
-      const mudou = q.lado !== ladoSombra;
-      prepararSombra(q.lado);
-      if (mudou || q.lado > 1100 || quadroN % 2 === 0) {
-        calcularSol(q.sol, Math.max(38, Math.min(125, camera.dist * 0.95)));
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fboSombra);
-        gl.viewport(0, 0, ladoSombra, ladoSombra);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.useProgram(fundura.p);
-        gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(2.2, 5);
-        gl.uniformMatrix4fv(fundura.u.visao, false, matSol);
-        parado(fundura.u);
-        for (const { m } of lista) quadra(m, menos);
-        for (const o of q.objetos) if (!o.semSombra) objeto(fundura.u, o, false);
-        gl.disable(gl.POLYGON_OFFSET_FILL);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      }
-    } else if (!ladoSombra) prepararSombra(16);
-
-    // ---- cena
-    gl.viewport(0, 0, tela.width, tela.height);
-    gl.clearColor(...q.ceu, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (dentroDoCarro) {
-      const s = abobada.u;
-      gl.useProgram(abobada.p);
-      gl.disable(gl.DEPTH_TEST);
-      gl.uniform3fv(
-        s.direita,
-        R.map((v) => v * tanX),
-      );
-      gl.uniform3fv(
-        s.cima,
-        U.map((v) => v * tanY),
-      );
-      gl.uniform3fv(s.frente, D);
-      gl.uniform3fv(s.ceu, q.ceu);
-      gl.uniform3fv(s.sol, q.sol);
-      gl.uniform1f(s.noite, q.noite);
-      gl.uniform1f(s.tempo, q.tempo % 5000);
-      gl.bindVertexArray(vaoVazio);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.enable(gl.DEPTH_TEST);
-    }
+  /** Liga o programa das cores com o sol, o céu, as luzes e o recorte deste quadro. */
+  function prepararCores(q, comSombra) {
+    const esc = tela.height / camera.altura;
     gl.useProgram(cores.p);
     const u = cores.u;
     gl.activeTexture(gl.TEXTURE0);
@@ -723,6 +687,106 @@ const Cena = (() => {
     );
     gl.uniform4fv(u.tinta, SEM_TINTA);
     gl.uniform1f(u.recorta, 0);
+    return u;
+  }
+  /** O carro por dentro: bem perto do olho, com a sua própria profundidade. */
+  function interior(q, u, comSombra) {
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    calcularVisao(0.03);
+    gl.useProgram(cores.p);
+    gl.uniformMatrix4fv(u.visao, false, matVisao);
+    gl.uniform1f(u.recorta, 0);
+    // a luz entra pelos vidros: a sombra do teto pesa menos aqui dentro
+    gl.uniform3f(u.ajuste, q.forca * 0.5, comSombra ? 1 : 0, q.tempo % 1000);
+    for (const o of q.cabine) objeto(u, o, true);
+  }
+  /**
+   * Só o interior do carro, com o resto da tela transparente: no visual novo a rua é
+   * desenhada pelo cenario3d.js, na tela de trás.
+   */
+  function desenharCabine(q) {
+    const comSombra = q.lado > 0 && q.forca > 0.02 && !!q.lataria;
+    calcularVisao(0.03);
+    if (comSombra) {
+      prepararSombra(Math.min(1024, q.lado));
+      calcularSol(q.sol, 9);
+      desenharSombra(() => objeto(fundura.u, q.lataria, false));
+    } else if (!ladoSombra) prepararSombra(16);
+    gl.viewport(0, 0, tela.width, tela.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    interior(q, prepararCores(q, comSombra), comSombra);
+    gl.bindVertexArray(null);
+  }
+  /** Prepara o mapa de sombras do sol; "pintar" desenha nele quem faz sombra. */
+  function desenharSombra(pintar) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboSombra);
+    gl.viewport(0, 0, ladoSombra, ladoSombra);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(fundura.p);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2.2, 5);
+    gl.uniformMatrix4fv(fundura.u.visao, false, matSol);
+    pintar();
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  let quadroN = 0,
+    ultimas = 0;
+  /**
+   * q: { ambiente, sol, forca, noite, ceu, tempo, lado (px da sombra ou 0), luzes, objetos,
+   *      brilhos, foco: {x,y,z}, raioRecorte (px da página), menosCasa, tudo,
+   *      cabine: objetos do carro visto por dentro, desenhados por cima de tudo }
+   */
+  function desenhar(q) {
+    quadroN++;
+    calcularVisao(dentroDoCarro ? 0.35 : undefined);
+    const lista = quadrasVisiveis(q.tudo),
+      menos = q.menosCasa ?? null;
+    ultimas = lista.length;
+
+    // ---- sombra: a cena vista do sol
+    const comSombra = q.lado > 0 && q.forca > 0.02;
+    if (comSombra) {
+      const mudou = q.lado !== ladoSombra;
+      prepararSombra(q.lado);
+      if (mudou || q.lado > 1100 || quadroN % 2 === 0) {
+        calcularSol(q.sol, Math.max(38, Math.min(125, camera.dist * 0.95)));
+        desenharSombra(() => {
+          parado(fundura.u);
+          for (const { m } of lista) quadra(m, menos);
+          for (const o of q.objetos) if (!o.semSombra) objeto(fundura.u, o, false);
+        });
+      }
+    } else if (!ladoSombra) prepararSombra(16);
+
+    // ---- cena
+    gl.viewport(0, 0, tela.width, tela.height);
+    gl.clearColor(...q.ceu, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (dentroDoCarro) {
+      const s = abobada.u;
+      gl.useProgram(abobada.p);
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform3fv(
+        s.direita,
+        R.map((v) => v * tanX),
+      );
+      gl.uniform3fv(
+        s.cima,
+        U.map((v) => v * tanY),
+      );
+      gl.uniform3fv(s.frente, D);
+      gl.uniform3fv(s.ceu, q.ceu);
+      gl.uniform3fv(s.sol, q.sol);
+      gl.uniform1f(s.noite, q.noite);
+      gl.uniform1f(s.tempo, q.tempo % 5000);
+      gl.bindVertexArray(vaoVazio);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    const u = prepararCores(q, comSombra);
     parado(u);
     gl.bindVertexArray(chao.vao);
     gl.drawArrays(gl.TRIANGLES, 0, chao.n);
@@ -748,17 +812,7 @@ const Cena = (() => {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
-    // ---- o carro por dentro: bem perto do olho, com a sua própria profundidade
-    if (q.cabine?.length) {
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      calcularVisao(0.03);
-      gl.useProgram(cores.p);
-      gl.uniformMatrix4fv(u.visao, false, matVisao);
-      gl.uniform1f(u.recorta, 0);
-      // a luz entra pelos vidros: a sombra do teto pesa menos aqui dentro
-      gl.uniform3f(u.ajuste, q.forca * 0.5, comSombra ? 1 : 0, q.tempo % 1000);
-      for (const o of q.cabine) objeto(u, o, true);
-    }
+    if (q.cabine?.length) interior(q, u, comSombra);
     gl.bindVertexArray(null);
   }
 
@@ -766,6 +820,8 @@ const Cena = (() => {
     ...api,
     medir,
     modelo,
+    modeloProprio,
+    desenharCabine,
     esquecer,
     desenhar,
     get quadras() {
@@ -773,6 +829,10 @@ const Cena = (() => {
     },
     get frente() {
       return D;
+    },
+    /** Tudo o que define a vista atual (o cenario3d.js usa a mesma câmera). */
+    get vista() {
+      return { R, U, D, olho, tanX, tanY, longe, dentro: dentroDoCarro };
     },
   };
 })();

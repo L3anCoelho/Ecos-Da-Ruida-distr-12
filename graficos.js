@@ -18,7 +18,14 @@ const Graficos = (() => {
     /* sem armazenamento: usa o padrão */
   }
   const nivel = Object.hasOwn(NIVEIS, salvo.nivel) ? salvo.nivel : 'media';
-  const v = { ...NIVEIS[nivel], nivel, mostrarFps: !!salvo.mostrarFps, som: salvo.som ?? 0.6 };
+  // visual: 'novo' (cenario3d.js) ou 'anterior' (cena.js)
+  const v = {
+    ...NIVEIS[nivel],
+    nivel,
+    visual: salvo.visual === 'anterior' ? 'anterior' : 'novo',
+    mostrarFps: !!salvo.mostrarFps,
+    som: salvo.som ?? 0.6,
+  };
   for (const k of ['sombras', 'luz', 'fps'])
     if (typeof salvo[k] === typeof v[k] && salvo.nivel === nivel) v[k] = salvo[k];
   if (!(v.som >= 0 && v.som <= 1)) v.som = 0.6;
@@ -27,8 +34,11 @@ const Graficos = (() => {
     if (novo.nivel) Object.assign(v, NIVEIS[novo.nivel]);
     Object.assign(v, novo);
     try {
-      const { nivel, sombras, luz, fps, mostrarFps, som } = v;
-      localStorage.setItem('varzea.graficos', JSON.stringify({ nivel, sombras, luz, fps, mostrarFps, som }));
+      const { nivel, visual, sombras, luz, fps, mostrarFps, som } = v;
+      localStorage.setItem(
+        'varzea.graficos',
+        JSON.stringify({ nivel, visual, sombras, luz, fps, mostrarFps, som }),
+      );
     } catch {
       /* segue sem salvar */
     }

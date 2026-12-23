@@ -844,7 +844,7 @@ const Cabine = (() => {
     const lista = [
       {
         ...base,
-        m: Cena.modelo(`cabine-${c.modelo}-${+c.quebrado}`, () => interior(c.modelo, c.quebrado)),
+        m: Cena.modeloProprio(`cabine-${c.modelo}-${+c.quebrado}`, () => interior(c.modelo, c.quebrado)),
         eixos: eixos[c.modelo],
         giros: [
           [c.volante * (d.alto ? 7 : 5.5), 0],
@@ -861,7 +861,10 @@ const Cabine = (() => {
       [2, '#ffb02e', c.quebrado || c.vida < 45],
     ])
       if (acesa)
-        lista.push({ ...base, m: Cena.modelo(`aviso-${c.modelo}-${n}`, () => aviso(c.modelo, n, cor)) });
+        lista.push({
+          ...base,
+          m: Cena.modeloProprio(`aviso-${c.modelo}-${n}`, () => aviso(c.modelo, n, cor)),
+        });
     const lado = sentado(c),
       outro = c.ocup[lado > 0 ? 1 : 0];
     if (outro !== null) {
@@ -873,7 +876,7 @@ const Cabine = (() => {
         y,
         z: d.olhoZ - 0.62 - p.altura * 0.46,
         a: base.a,
-        m: Cena.modelo(`gente-${p.modelo}-`, () => art.actor(p.modelo, { item: '' })),
+        m: Cena.modeloProprio(`gente-${p.modelo}-`, () => art.actor(p.modelo, { item: '' })),
         // sentado: pernas para a frente; quem dirige segura o volante
         ossos: [1.5, 1.5, lado > 0 ? 0.6 : 1.15, lado > 0 ? 0.6 : 1.15],
         corpo: [p.altura * 0.46, p.altura * 0.7, 0, 0],
@@ -882,11 +885,21 @@ const Cabine = (() => {
     return lista;
   }
   /** Clarão fraco dos instrumentos no rosto do painel, à noite. */
+  /** O carro por fora: não aparece, mas o teto e as colunas fazem sombra no interior. */
+  function porFora(c) {
+    return {
+      m: Cena.modeloProprio(`carro-${c.modelo}-${+c.quebrado}`, () => art.vehicle(c.modelo, c.quebrado)),
+      x: c.x,
+      y: c.y,
+      z: 0.03,
+      a: Math.atan2(-c.dx, c.dy),
+    };
+  }
   function luz(c) {
     const d = medidas[c.modelo],
       [x, y] = Veiculos.noMundo(c, d.painelY - 0.28, -d.motorista * 0.6);
     return { x, y, z: d.painelZ + 0.12, R: 1.3, cor: [1, 0.74, 0.42], forca: 0.55 * Luz.escuro() };
   }
 
-  return { medidas, interior, ativa, trocar, virar, aproximar, mirar, objetos, luz, olhar, eixos };
+  return { medidas, interior, ativa, trocar, virar, aproximar, mirar, objetos, porFora, luz, olhar, eixos };
 })();

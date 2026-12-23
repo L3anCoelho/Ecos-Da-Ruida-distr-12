@@ -517,7 +517,7 @@ const Veiculos = (() => {
         c.type === 'carroca'
           ? Cena.modelo('carroca', art.carroca)
           : Cena.modelo(`carro-${c.modelo}-${+c.quebrado}`, () => art.vehicle(c.modelo, c.quebrado));
-    const l = [{ m, x: c.x, y: c.y, z: 0.03, a: ang, carro: true }];
+    const l = [{ m, x: c.x, y: c.y, z: 0.03, a: ang, veiculo: c }];
     c.carga.forEach((t, n) => {
       const [lado, frente, z] = vaga(c, n),
         [x, y] = noMundo(c, frente, -lado);

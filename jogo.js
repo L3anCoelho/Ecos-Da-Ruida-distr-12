@@ -648,6 +648,7 @@ function tapado(x, y) {
     fx = -Math.sin(o.orbita),
     fy = Math.cos(o.orbita),
     longe = Math.min(45, 27 / sobe),
+    telhado = window.Cenario3D?.ativo() ? 1.9 : 0.8, // quanto o telhado passa da parede
     perto = nearby(
       box([
         [x - 2, y - 2],
@@ -662,7 +663,7 @@ function tapado(x, y) {
     for (const q of perto)
       if (
         q.type === 'house'
-          ? q.h + 0.8 > z && inside(q.p, u, v)
+          ? q.h + telhado > z && inside(q.p, u, v)
           : z < 6 && z > 1.8 && Math.hypot(q.x - u, q.y - v) < 1.5
       )
         return true;
@@ -698,7 +699,7 @@ function objetosDaCena(dt, foco) {
         p.fora = !Cena.visivel(p.x, p.y, 1, o.m.a + 1);
         p.recorta = false;
         // visto de dentro, o próprio carro só faz a sombra: o interior vem do cabine.js
-        if (porDentro && o === Mundo.carro() && p.carro) p.fora = true;
+        if (porDentro && o === Mundo.carro() && p.veiculo) p.fora = p.soSombra = true;
         lista.push(p);
       }
       continue;
@@ -838,7 +839,8 @@ function render(dt) {
     if (luzes.length >= 8) luzes.pop();
     luzes.unshift(Cabine.luz(carro));
   }
-  Cena.desenhar({
+  // o cenario3d.js desenha o visual novo; a cena.js, o anterior. Os dois recebem o mesmo pedido
+  (window.Cenario3D?.ativo() ? Cenario3D : Cena).desenhar({
     ambiente: Luz.ambiente(),
     sol: sol.dir,
     forca: sol.forca,
@@ -853,6 +855,7 @@ function render(dt) {
     raioRecorte: recorte,
     menosCasa: indoors ? indoors.id : null,
     cabine: porDentro ? Cabine.objetos(carro, dt) : null,
+    lataria: porDentro ? Cabine.porFora(carro) : null,
   });
   // nomes, avisos dos zumbis e riscos de tiro por cima
   const esc = camada.width / o.largura;
