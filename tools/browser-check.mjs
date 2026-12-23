@@ -390,6 +390,24 @@ async function testarMundo(URL) {
   await sleep(900);
   check('arrastar o mouse gira a câmera', Math.abs((await p.eval('Cena.camera.orbita')) - o0) > 0.5);
   check(
+    'opção de inverter a câmera vale nos dois eixos, dentro e fora do carro, e fica salva',
+    await p.eval(`(() => {
+      const c = document.getElementById('scene'), ativa = Cabine.ativa, virar = Cabine.virar;
+      const toca = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientX: x, clientY: y }));
+      c.setPointerCapture = () => {};
+      const arrasta = () => { const a = orbitaAlvo, b = (inclinaAlvo = 0.9);
+        toca('pointerdown', 300, 300); toca('pointermove', 340, 330); toca('pointerup', 340, 330);
+        return [Math.sign(orbitaAlvo - a), Math.sign(inclinaAlvo - b)]; };
+      const muda = (nome, valor) => { const s = [...document.querySelectorAll('label')]
+        .find((l) => l.textContent.startsWith(nome)).querySelector('select'); s.value = valor; s.dispatchEvent(new Event('change')); };
+      const n = arrasta(); muda('Câmera: lados', '-1'); const i = arrasta(); muda('Câmera: cima e baixo', '-1'); const j = arrasta();
+      let dentro; Cabine.ativa = () => true; Cabine.virar = (x, y) => (dentro = [Math.sign(x), Math.sign(y)]); arrasta();
+      Cabine.ativa = ativa; Cabine.virar = virar; delete c.setPointerCapture;
+      const g = JSON.parse(localStorage.getItem('varzea.graficos')), salvo = g.ladoX === -1 && g.ladoY === -1;
+      Graficos.mudar({ ladoX: 1, ladoY: 1 });
+      return JSON.stringify([n, i, j, dentro]) === '[[1,-1],[-1,-1],[-1,1],[-1,-1]]' && salvo; })()`),
+  );
+  check(
     'ponto da tela e ponto do chão combinam',
     await p.eval(
       '(()=>{const [a,b]=Cena.naTela(player.x+4,player.y-3,0),[x,y]=Cena.noChao(a,b);return Math.hypot(x-player.x-4,y-player.y+3)<.05})()',

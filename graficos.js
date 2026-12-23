@@ -25,6 +25,9 @@ const Graficos = (() => {
     visual: salvo.visual === 'anterior' ? 'anterior' : 'novo',
     mostrarFps: !!salvo.mostrarFps,
     som: salvo.som ?? 0.6,
+    // sentido de arrastar a câmera, com o mouse ou o dedo: 1 normal, -1 invertido
+    ladoX: salvo.ladoX === -1 ? -1 : 1,
+    ladoY: salvo.ladoY === -1 ? -1 : 1,
   };
   for (const k of ['sombras', 'luz', 'fps'])
     if (typeof salvo[k] === typeof v[k] && salvo.nivel === nivel) v[k] = salvo[k];
@@ -34,10 +37,10 @@ const Graficos = (() => {
     if (novo.nivel) Object.assign(v, NIVEIS[novo.nivel]);
     Object.assign(v, novo);
     try {
-      const { nivel, visual, sombras, luz, fps, mostrarFps, som } = v;
+      const { nivel, visual, sombras, luz, fps, mostrarFps, som, ladoX, ladoY } = v;
       localStorage.setItem(
         'varzea.graficos',
-        JSON.stringify({ nivel, visual, sombras, luz, fps, mostrarFps, som }),
+        JSON.stringify({ nivel, visual, sombras, luz, fps, mostrarFps, som, ladoX, ladoY }),
       );
     } catch {
       /* segue sem salvar */

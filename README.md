@@ -112,9 +112,14 @@ computador, abra com `?toque=1` no fim do endereço.
 - Item: some em `objects` (`arte.js`) e em `ITENS` (`mochila.js`); a receita vai em `RECEITAS`.
 - Depois rode `python tools/sprites.py` para refazer os ícones (precisa de Node.js e Pillow).
 
+## Sentido da câmera
+
+Em **Gráficos, som e câmera** cada um escolhe, no próprio aparelho, se arrastar a câmera (mouse ou dedo)
+é normal ou invertido, separado para os lados e para cima e baixo. Vale também dentro do carro.
+
 ## Visual do cenário
 
-O visual novo (3D pixelado) vale para o mapa inteiro e já vem ligado. Em **Gráficos e som >
+O visual novo (3D pixelado) vale para o mapa inteiro e já vem ligado. Em **Gráficos, som e câmera >
 Visual** dá para voltar ao anterior, que é mais leve. Sem placa de vídeo o jogo usa o anterior
 sozinho.
 

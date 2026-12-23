@@ -281,6 +281,28 @@ const Menu = (() => {
         ),
       ),
       linha(
+        'Câmera: lados',
+        escolha(
+          [
+            [1, 'Normal'],
+            [-1, 'Invertida'],
+          ],
+          () => v.ladoX,
+          (x) => Graficos.mudar({ ladoX: Number(x) }),
+        ),
+      ),
+      linha(
+        'Câmera: cima e baixo',
+        escolha(
+          [
+            [1, 'Normal'],
+            [-1, 'Invertida'],
+          ],
+          () => v.ladoY,
+          (x) => Graficos.mudar({ ladoY: Number(x) }),
+        ),
+      ),
+      linha(
         'Som',
         escolha(
           [
