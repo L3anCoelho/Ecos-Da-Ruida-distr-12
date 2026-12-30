@@ -20,7 +20,23 @@ arquivo e colocar o mesmo número no "package.json". Versões antigas não se ap
 
 
 ------------------------------------------------
-VERSÃO 0.6.0 — 30/12/2026   (ATUAL)
+VERSÃO 0.6.1 — 30/12/2026   (ATUAL)
+Rodapé das teclas
+------------------------------------------------
+
+CORRIGIDO
+- As últimas teclas do rodapé (mouse, roda e Esc) ficavam cortadas em telas de
+  1280 de largura. Os textos ficaram mais curtos.
+
+ARQUIVOS
+- index.html, estilo.css
+
+TESTES
+- Rodapé conferido em 1280 e 1920 de largura.
+
+
+------------------------------------------------
+VERSÃO 0.6.0 — 30/12/2026
 Xavier de sprites no jogo e câmera em terceira pessoa
 ------------------------------------------------
 

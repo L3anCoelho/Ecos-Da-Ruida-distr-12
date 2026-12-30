@@ -221,6 +221,17 @@ footer div {
 footer kbd:not(:first-child) {
   margin-left: 10px;
 }
+@media (max-width: 1400px) {
+  footer {
+    font-size: 10px;
+  }
+  footer kbd {
+    padding: 1px 3px;
+  }
+  footer kbd:not(:first-child) {
+    margin-left: 5px;
+  }
+}
 
 /* ======================================================================
    ÁREA DO JOGO
