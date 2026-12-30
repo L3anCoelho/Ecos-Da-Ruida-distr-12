@@ -20,7 +20,29 @@ arquivo e colocar o mesmo número no "package.json". Versões antigas não se ap
 
 
 ------------------------------------------------
-VERSÃO 0.3.0 — 23/12/2026   (ATUAL)
+VERSÃO 0.4.0 — 30/12/2026   (ATUAL)
+Teste do Xavier em 360 graus
+------------------------------------------------
+
+NOVO
+- Página separada, teste-xavier.html: o Xavier refeito em 3D, copiando a folha
+  de sprites dele, e transformado em sprite pixelado na hora. Gira com o mouse
+  ou o dedo e pode ser visto de qualquer lado, de cima e de baixo.
+- Três movimentos: parado, andando e correndo.
+- O jogo em si não mudou: o personagem de lá continua o mesmo.
+
+ARQUIVOS
+- Criados: xavier360.js, teste-xavier.html
+- Alterados: server/server.js, README.md, package.json, package-lock.json,
+  ATUALIZACOES.txt
+
+TESTES
+- Giro, zoom, botões e desenho conferidos no Chromium, em tela de computador e
+  de celular simulado. Falta um aparelho de verdade.
+
+
+------------------------------------------------
+VERSÃO 0.3.0 — 23/12/2026
 Primeira pessoa, celular e fogo amigo
 ------------------------------------------------
 

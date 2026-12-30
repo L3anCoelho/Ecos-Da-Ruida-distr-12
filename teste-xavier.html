@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#18211e" />
+    <title>Xavier em 360 graus</title>
+    <link rel="icon" href="interface/icone.png" />
+    <style>
+      :root {
+        --fg: #eeead8;
+        --apagado: #b4b6a1;
+        --ouro: #dec086;
+        --borda: #6d705a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #18211e;
+        color: var(--fg);
+        font:
+          14px/1.4 Consolas,
+          'DejaVu Sans Mono',
+          monospace;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 16px;
+      }
+      header a {
+        color: var(--ouro);
+      }
+      #palco {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        background: #232e2a;
+      }
+      #palco.girando {
+        cursor: grabbing;
+      }
+      #palco canvas {
+        position: absolute;
+        image-rendering: pixelated;
+      }
+      #leitura {
+        position: absolute;
+        left: 16px;
+        top: 10px;
+        color: var(--apagado);
+        pointer-events: none;
+        font-variant-numeric: tabular-nums;
+      }
+      #erro {
+        padding: 24px 16px;
+      }
+      #painel {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 22px;
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      }
+      fieldset {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      legend {
+        float: left;
+        padding: 0 6px 0 0;
+        color: var(--apagado);
+      }
+      button {
+        min-height: 36px;
+        padding: 4px 11px;
+        font: inherit;
+        color: var(--fg);
+        background: #26332e;
+        border: 1px solid var(--borda);
+        cursor: pointer;
+      }
+      button:hover {
+        background: #31413a;
+      }
+      button[aria-pressed='true'] {
+        background: var(--ouro);
+        border-color: var(--ouro);
+        color: #18211e;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--fg);
+        outline-offset: 2px;
+      }
+      @media (max-width: 640px) {
+        #painel {
+          gap: 8px;
+          padding-top: 10px;
+        }
+        fieldset {
+          width: 100%;
+          flex-wrap: nowrap;
+        }
+        legend {
+          width: 62px;
+          flex: none;
+          font-size: 12px;
+        }
+        button {
+          flex: 1;
+          padding: 4px;
+          font-size: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        header {
+          padding-block: 4px;
+        }
+        #painel {
+          gap: 4px 14px;
+          padding-block: 6px;
+        }
+        button {
+          min-height: 32px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Xavier em 360 graus</h1>
+      <a href="./">Ir para o jogo</a>
+    </header>
+    <main id="palco">
+      <canvas id="tela" role="img" aria-label="Xavier em pixel art. Arraste para girar."></canvas>
+      <div id="leitura"></div>
+    </main>
+    <div id="painel">
+      <fieldset data-grupo="modo">
+        <legend>Fazer</legend>
+        <button data-v="parado">Parado</button>
+        <button data-v="andando">Andar</button>
+        <button data-v="correndo">Correr</button>
+      </fieldset>
+      <fieldset id="vistas">
+        <legend>Ver de</legend>
+        <button data-giro="0" data-altura="20">Frente</button>
+        <button data-giro="90" data-altura="20">Lado</button>
+        <button data-giro="180" data-altura="20">Costas</button>
+        <button data-giro="0" data-altura="90">Cima</button>
+        <button data-giro="0" data-altura="-40">Baixo</button>
+      </fieldset>
+      <fieldset data-grupo="passos">
+        <legend>Giro</legend>
+        <button data-v="0">Livre</button>
+        <button data-v="16">16 lados</button>
+        <button data-v="8">8 lados</button>
+      </fieldset>
+      <fieldset data-grupo="res">
+        <legend>Pixels</legend>
+        <button data-v="0.7">Grandes</button>
+        <button data-v="1">Da folha</button>
+        <button data-v="1.6">Finos</button>
+      </fieldset>
+      <fieldset>
+        <button id="sozinho" aria-pressed="true">Girar sozinho</button>
+      </fieldset>
+    </div>
+    <script src="xavier360.js"></script>
+    <script>
+      // Página de teste: arrastar gira, roda do mouse ou dois dedos aproximam.
+      (() => {
+        'use strict';
+        const $ = (id) => document.getElementById(id),
+          palco = $('palco'),
+          tela = $('tela'),
+          rad = Math.PI / 180,
+          ALTURA_MAX = 90;
+        const quer = new URLSearchParams(location.search), // ?giro=90&altura=20&modo=andando&fase=0.3
+          num = (n, padrao) => (quer.has(n) && isFinite(quer.get(n)) ? +quer.get(n) : padrao);
+        const e = {
+          modo: Xavier360.MODOS[quer.get('modo')] ? quer.get('modo') : 'andando',
+          passos: num('passos', 0),
+          res: num('res', 1),
+          giro: num('giro', -30),
+          altura: num('altura', 20),
+          zoom: 1,
+        };
+        let sozinho = !quer.has('giro') && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+          vai = null, // para onde a câmera está indo, depois de um botão "Ver de"
+          fase = num('fase', 0),
+          chao = 0;
+        const boneco = Xavier360.criar(tela);
+        if (!boneco) {
+          palco.innerHTML =
+            '<p id="erro">Este navegador não conseguiu abrir o teste (falta o WebGL 2). Tente no Chrome atualizado.</p>';
+          return;
+        }
+
+        function marcar() {
+          for (const g of document.querySelectorAll('[data-grupo]'))
+            for (const b of g.querySelectorAll('button'))
+              b.setAttribute('aria-pressed', String(e[g.dataset.grupo]) === b.dataset.v);
+          $('sozinho').setAttribute('aria-pressed', sozinho);
+        }
+        for (const g of document.querySelectorAll('[data-grupo]'))
+          g.addEventListener('click', (ev) => {
+            const v = ev.target.dataset.v;
+            if (v === undefined) return;
+            e[g.dataset.grupo] = g.dataset.grupo === 'modo' ? v : +v;
+            marcar();
+          });
+        $('vistas').addEventListener('click', (ev) => {
+          const d = ev.target.dataset;
+          if (d.giro === undefined) return;
+          sozinho = false;
+          const falta = ((((d.giro - e.giro) % 360) + 540) % 360) - 180; // pelo caminho mais curto
+          vai = { giro: e.giro + falta, altura: +d.altura };
+          marcar();
+        });
+        $('sozinho').addEventListener('click', () => {
+          sozinho = !sozinho;
+          vai = null;
+          marcar();
+        });
+
+        const prende = (v, a, b) => Math.max(a, Math.min(b, v));
+        const girar = (dx, dy) => {
+          e.giro -= dx * 0.5;
+          e.altura = prende(e.altura + dy * 0.4, -ALTURA_MAX, ALTURA_MAX);
+          vai = null;
+          if (sozinho) {
+            sozinho = false;
+            marcar();
+          }
+        };
+        const zoom = (k) => (e.zoom = prende(e.zoom * k, 0.45, 4));
+        const dedos = new Map();
+        const abertura = () => {
+          const [a, b] = [...dedos.values()];
+          return Math.hypot(a[0] - b[0], a[1] - b[1]);
+        };
+        palco.addEventListener('pointerdown', (ev) => {
+          palco.setPointerCapture(ev.pointerId);
+          dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+          palco.classList.add('girando');
+        });
+        palco.addEventListener('pointermove', (ev) => {
+          const antes = dedos.get(ev.pointerId);
+          if (!antes) return;
+          const era = dedos.size === 2 ? abertura() : 0;
+          dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+          if (dedos.size === 1) girar(ev.clientX - antes[0], ev.clientY - antes[1]);
+          else if (era > 0) zoom(abertura() / era);
+        });
+        for (const t of ['pointerup', 'pointercancel'])
+          palco.addEventListener(t, (ev) => {
+            dedos.delete(ev.pointerId);
+            if (!dedos.size) palco.classList.remove('girando');
+          });
+        palco.addEventListener(
+          'wheel',
+          (ev) => {
+            ev.preventDefault();
+            zoom(Math.exp(-ev.deltaY * 0.0012));
+          },
+          { passive: false },
+        );
+        addEventListener('keydown', (ev) => {
+          const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[
+            ev.key
+          ];
+          if (d) {
+            ev.preventDefault();
+            girar(...d);
+          }
+        });
+
+        let antes = performance.now();
+        function quadro(agora) {
+          const dt = Math.min(0.1, (agora - antes) / 1000),
+            m = Xavier360.MODOS[e.modo];
+          antes = agora;
+          if (!quer.has('fase')) fase = (fase + dt / m.ciclo) % 1;
+          if (sozinho) e.giro += dt * 40;
+          if (vai) {
+            const k = 1 - Math.exp(-dt * 9);
+            e.giro += (vai.giro - e.giro) * k;
+            e.altura += (vai.altura - e.altura) * k;
+            if (Math.abs(vai.giro - e.giro) + Math.abs(vai.altura - e.altura) < 0.3) {
+              e.giro = vai.giro;
+              e.altura = vai.altura;
+              vai = null;
+            }
+          }
+          const f = Math.floor(fase * m.quadros) / m.quadros; // anda em quadros, como numa folha
+          chao = (chao + (dt / m.ciclo) * m.passo) % 2400;
+
+          // cada pixel do sprite ocupa um número inteiro de pontos da tela
+          const dpr = devicePixelRatio || 1,
+            W = palco.clientWidth * dpr,
+            H = palco.clientHeight * dpr,
+            ponto = Math.max(1, Math.round((Math.min(H / 96, W / 72) * e.zoom) / e.res)),
+            w = Math.ceil(W / ponto / 2) * 2,
+            h = Math.ceil(H / ponto / 2) * 2;
+          const encaixa = (g) => (e.passos ? Math.round(g / (360 / e.passos)) * (360 / e.passos) : g),
+            giro = encaixa(e.giro),
+            altura = e.passos ? prende(Math.round(e.altura / 22.5) * 22.5, -90, 90) : e.altura;
+          boneco.desenhar({
+            w,
+            h,
+            res: e.res,
+            giro: giro * rad,
+            altura: altura * rad,
+            ossos: Xavier360.pose(e.modo, f),
+            chao,
+          });
+          tela.style.width = (w * ponto) / dpr + 'px';
+          tela.style.height = (h * ponto) / dpr + 'px';
+          tela.style.left = Math.round((W - w * ponto) / 2) / dpr + 'px';
+          tela.style.top = Math.round((H - h * ponto) / 2) / dpr + 'px';
+          const volta = Math.round(((giro % 360) + 360) % 360) % 360;
+          $('leitura').textContent = `Giro ${volta}° · Altura ${Math.round(altura)}°`;
+          requestAnimationFrame(quadro);
+        }
+        marcar();
+        requestAnimationFrame(quadro);
+      })();
+    </script>
+  </body>
+</html>
