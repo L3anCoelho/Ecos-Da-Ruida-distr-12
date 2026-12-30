@@ -28,6 +28,7 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `som.js`                   | sons gerados pelo navegador                                                                                  |
 | `olhos.js`                 | primeira pessoa a pé: câmera, mira, mouse preso na tela e as mãos                                            |
 | `xavier360.js`             | Xavier em 3D que vira sprite na hora; teste em `teste-xavier.html` (o jogo ainda não usa)                    |
+| `xavier-sprites.js`        | Xavier em sprites por parte do corpo, em `teste-xavier.html` (o jogo ainda não usa)                          |
 | `sala.js`                  | salas online direto entre navegadores (PeerJS)                                                               |
 | `lib/`                     | bibliotecas: PeerJS e Three.js                                                                               |
 | `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                                         |

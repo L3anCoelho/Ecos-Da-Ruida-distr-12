@@ -20,7 +20,30 @@ arquivo e colocar o mesmo número no "package.json". Versões antigas não se ap
 
 
 ------------------------------------------------
-VERSÃO 0.4.0 — 30/12/2026   (ATUAL)
+VERSÃO 0.5.0 — 30/12/2026   (ATUAL)
+Xavier feito de sprites por parte do corpo
+------------------------------------------------
+
+NOVO
+- Na página teste-xavier.html, um Xavier novo com a técnica do jogo EthrA:
+  cada parte do corpo é um sprite próprio (cabeça, tronco, mochila, braços,
+  mãos, coxas e pés), com uma imagem a cada 15 graus, preso num esqueleto 3D.
+- Luz de dia, tarde e noite, com chão, mato e o bairro ao fundo.
+- Botão "Versão" para comparar com o Xavier anterior.
+- O jogo em si não mudou: o personagem de lá continua o mesmo.
+
+ARQUIVOS
+- Criado: xavier-sprites.js
+- Alterados: xavier360.js, teste-xavier.html, server/server.js, README.md,
+  package.json, package-lock.json, ATUALIZACOES.txt
+
+TESTES
+- Giro, zoom, botões e desenho conferidos no Chromium, em tela de computador e
+  de celular simulado. Falta um aparelho de verdade.
+
+
+------------------------------------------------
+VERSÃO 0.4.0 — 30/12/2026
 Teste do Xavier em 360 graus
 ------------------------------------------------
 

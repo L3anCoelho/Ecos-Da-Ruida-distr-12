@@ -350,13 +350,27 @@ const Xavier360 = (() => {
     correndo: { ciclo: 0.62, quadros: 10, passo: 92 },
   };
 
+  // Medidas do esqueleto: onde ficam as juntas. O xavier-sprites.js usa as dele, mais baixas.
+  const CORPO = {
+    quadril: [4.9, 31],
+    joelho: [0.2, 17.2],
+    pe: [-0.2, 5],
+    sola: [-4.5, 8],
+    ombro: [11.6, 50],
+    cotovelo: [12.3, 40],
+    pescoco: 53,
+    pulo: 2.6,
+    sopro: 0.35,
+  };
+
   /** Ossos na fase f (0 a 1 = um ciclo de dois passos). */
-  function pose(modo, f) {
+  function pose(modo, f, c = CORPO) {
     const w = f * Math.PI * 2,
       corre = modo === 'correndo',
       anda = modo === 'andando' || corre,
-      m = new Array(13);
-    const sopro = anda ? 0 : Math.sin(w) * 0.35;
+      m = new Array(13),
+      [px, pz] = c.quadril;
+    const sopro = anda ? 0 : Math.sin(w);
     const perna = (g) => {
       if (!anda) return [0, 0.04, 0.04];
       const sobe = Math.max(0, Math.cos(g + 0.45));
@@ -365,27 +379,33 @@ const Xavier360 = (() => {
       return [coxa, joelho, -(coxa - joelho) * (corre ? 0.5 : 0.72)];
     };
     const balanco = anda ? Math.sin(w) : 0;
-    m[0] = giro([0, 0, 31], 0, 0, balanco * (corre ? 0.14 : 0.08));
+    m[0] = giro([0, 0, pz], 0, 0, balanco * (corre ? 0.14 : 0.08));
     m[1] = vezes(
       m[0],
-      giro([0, 0, 31], corre ? -0.24 : anda ? -0.05 : 0, 0, -balanco * (corre ? 0.3 : 0.17)),
+      giro([0, 0, pz], corre ? -0.24 : anda ? -0.05 : 0, 0, -balanco * (corre ? 0.3 : 0.17)),
     );
-    m[1][11] += sopro;
+    m[1][11] += sopro * c.sopro;
     m[2] = vezes(
       m[1],
-      giro([0, 0, 53], corre ? 0.16 : 0.02 + sopro * 0.03, 0, balanco * (corre ? 0.16 : 0.09)),
+      giro([0, 0, c.pescoco], corre ? 0.16 : 0.02 + sopro * 0.01, 0, balanco * (corre ? 0.16 : 0.09)),
     );
     [
       [-1, 3, 7, w],
       [1, 5, 10, w + Math.PI],
-    ].forEach(([s, b, c, g]) => {
+    ].forEach(([s, b, q, g]) => {
       const vai = anda ? -Math.sin(g) * (corre ? 0.85 : 0.42) : 0.03;
-      m[b] = vezes(m[1], giro([s * 11.6, 0, 50], vai + (corre ? -0.1 : 0.05), -s * (0.1 + sopro * 0.03)));
-      m[b + 1] = vezes(m[b], giro([s * 12.3, 0, 40], corre ? 1.5 : anda ? 0.38 + vai * 0.35 : 0.2));
+      m[b] = vezes(
+        m[1],
+        giro([s * c.ombro[0], 0, c.ombro[1]], vai + (corre ? -0.1 : 0.05), -s * (0.1 + sopro * 0.01)),
+      );
+      m[b + 1] = vezes(
+        m[b],
+        giro([s * c.cotovelo[0], 0, c.cotovelo[1]], corre ? 1.5 : anda ? 0.38 + vai * 0.35 : 0.2),
+      );
       const [coxa, joelho, pe] = perna(g);
-      m[c] = vezes(m[0], giro([s * 4.9, 0, 31], coxa, anda ? 0 : -s * 0.05));
-      m[c + 1] = vezes(m[c], giro([s * 4.9, 0.2, 17.2], -joelho));
-      m[c + 2] = vezes(m[c + 1], giro([s * 4.9, -0.2, 5], pe, anda ? 0 : s * 0.05));
+      m[q] = vezes(m[0], giro([s * px, 0, pz], coxa, anda ? 0 : -s * 0.05));
+      m[q + 1] = vezes(m[q], giro([s * px, ...c.joelho], -joelho));
+      m[q + 2] = c.pe ? vezes(m[q + 1], giro([s * px, ...c.pe], pe, anda ? 0 : s * 0.05)) : m[q + 1].slice();
     });
     // o pé mais baixo encosta no chão; correndo há um instante no ar
     let baixo = 99;
@@ -393,8 +413,8 @@ const Xavier360 = (() => {
       [9, -1],
       [12, 1],
     ])
-      for (const y of [-4.5, 8]) baixo = Math.min(baixo, m[q][8] * s * 4.9 + m[q][9] * y + m[q][11]);
-    const sobe = -baixo + (corre ? 2.6 * Math.max(0, Math.cos(2 * w + 0.6)) : 0);
+      for (const y of c.sola) baixo = Math.min(baixo, m[q][8] * s * px + m[q][9] * y + m[q][11]);
+    const sobe = -baixo + (corre ? c.pulo * Math.max(0, Math.cos(2 * w + 0.6)) : 0);
     for (const q of m) q[11] += sobe;
     return m;
   }

@@ -62,11 +62,24 @@
         position: absolute;
         image-rendering: pixelated;
       }
+      [data-estilo='partes'] .so-anterior,
+      [data-estilo='partes'] #tela,
+      [data-estilo='anterior'] .so-partes,
+      [data-estilo='anterior'] #cena {
+        display: none;
+      }
+      #cena {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
       #leitura {
         position: absolute;
         left: 16px;
         top: 10px;
-        color: var(--apagado);
+        padding: 2px 8px;
+        background: #18211ecc;
+        color: var(--fg);
         pointer-events: none;
         font-variant-numeric: tabular-nums;
       }
@@ -155,10 +168,16 @@
       <a href="./">Ir para o jogo</a>
     </header>
     <main id="palco">
-      <canvas id="tela" role="img" aria-label="Xavier em pixel art. Arraste para girar."></canvas>
+      <canvas id="cena" role="img" aria-label="Xavier em pixel art. Arraste para girar."></canvas>
+      <canvas id="tela" role="img" aria-label="Versão anterior do Xavier. Arraste para girar."></canvas>
       <div id="leitura"></div>
     </main>
     <div id="painel">
+      <fieldset data-grupo="estilo">
+        <legend>Versão</legend>
+        <button data-v="partes">Nova</button>
+        <button data-v="anterior">Anterior</button>
+      </fieldset>
       <fieldset data-grupo="modo">
         <legend>Fazer</legend>
         <button data-v="parado">Parado</button>
@@ -179,7 +198,13 @@
         <button data-v="16">16 lados</button>
         <button data-v="8">8 lados</button>
       </fieldset>
-      <fieldset data-grupo="res">
+      <fieldset data-grupo="luz" class="so-partes">
+        <legend>Luz</legend>
+        <button data-v="dia">Dia</button>
+        <button data-v="tarde">Tarde</button>
+        <button data-v="noite">Noite</button>
+      </fieldset>
+      <fieldset data-grupo="res" class="so-anterior">
         <legend>Pixels</legend>
         <button data-v="0.7">Grandes</button>
         <button data-v="1">Da folha</button>
@@ -190,6 +215,7 @@
       </fieldset>
     </div>
     <script src="xavier360.js"></script>
+    <script src="xavier-sprites.js"></script>
     <script>
       // Página de teste: arrastar gira, roda do mouse ou dois dedos aproximam.
       (() => {
@@ -202,6 +228,8 @@
         const quer = new URLSearchParams(location.search), // ?giro=90&altura=20&modo=andando&fase=0.3
           num = (n, padrao) => (quer.has(n) && isFinite(quer.get(n)) ? +quer.get(n) : padrao);
         const e = {
+          estilo: quer.get('estilo') === 'anterior' ? 'anterior' : 'partes',
+          luz: ['tarde', 'noite'].includes(quer.get('luz')) ? quer.get('luz') : 'dia',
           modo: Xavier360.MODOS[quer.get('modo')] ? quer.get('modo') : 'andando',
           passos: num('passos', 0),
           res: num('res', 1),
@@ -213,14 +241,19 @@
           vai = null, // para onde a câmera está indo, depois de um botão "Ver de"
           fase = num('fase', 0),
           chao = 0;
-        const boneco = Xavier360.criar(tela);
-        if (!boneco) {
-          palco.innerHTML =
-            '<p id="erro">Este navegador não conseguiu abrir o teste (falta o WebGL 2). Tente no Chrome atualizado.</p>';
-          return;
+        const cena = XavierSprites.criar($('cena'));
+        cena.luz(e.luz);
+        let boneco = null; // a versão anterior só abre se for pedida
+        function abrirAnterior() {
+          boneco ||= Xavier360.criar(tela);
+          if (boneco) return;
+          e.estilo = 'partes';
+          $('leitura').textContent = 'Este navegador não abre a versão anterior.';
         }
 
         function marcar() {
+          if (e.estilo === 'anterior') abrirAnterior();
+          document.body.dataset.estilo = e.estilo;
           for (const g of document.querySelectorAll('[data-grupo]'))
             for (const b of g.querySelectorAll('button'))
               b.setAttribute('aria-pressed', String(e[g.dataset.grupo]) === b.dataset.v);
@@ -230,7 +263,8 @@
           g.addEventListener('click', (ev) => {
             const v = ev.target.dataset.v;
             if (v === undefined) return;
-            e[g.dataset.grupo] = g.dataset.grupo === 'modo' ? v : +v;
+            e[g.dataset.grupo] = isNaN(v) ? v : +v;
+            if (g.dataset.grupo === 'luz') cena.luz(v);
             marcar();
           });
         $('vistas').addEventListener('click', (ev) => {
@@ -319,6 +353,29 @@
           const f = Math.floor(fase * m.quadros) / m.quadros; // anda em quadros, como numa folha
           chao = (chao + (dt / m.ciclo) * m.passo) % 2400;
 
+          const encaixa = (g) => (e.passos ? Math.round(g / (360 / e.passos)) * (360 / e.passos) : g),
+            giro = encaixa(e.giro),
+            altura = e.passos ? prende(Math.round(e.altura / 22.5) * 22.5, -90, 90) : e.altura,
+            volta = Math.round(((giro % 360) + 360) % 360) % 360;
+          $('leitura').textContent = `Giro ${volta}° · Altura ${Math.round(altura)}°`;
+          requestAnimationFrame(quadro);
+          if (e.estilo === 'partes') {
+            const k = Math.min(2, devicePixelRatio || 1),
+              w = Math.round(palco.clientWidth * k),
+              h = Math.round(palco.clientHeight * k);
+            cena.desenhar({
+              w,
+              h,
+              px: Math.min(h / 50, w / 34) * e.zoom,
+              giro: giro * rad,
+              altura: altura * rad,
+              modo: e.modo,
+              fase,
+              chao: chao * 0.42,
+            });
+            return;
+          }
+
           // cada pixel do sprite ocupa um número inteiro de pontos da tela
           const dpr = devicePixelRatio || 1,
             W = palco.clientWidth * dpr,
@@ -326,9 +383,6 @@
             ponto = Math.max(1, Math.round((Math.min(H / 96, W / 72) * e.zoom) / e.res)),
             w = Math.ceil(W / ponto / 2) * 2,
             h = Math.ceil(H / ponto / 2) * 2;
-          const encaixa = (g) => (e.passos ? Math.round(g / (360 / e.passos)) * (360 / e.passos) : g),
-            giro = encaixa(e.giro),
-            altura = e.passos ? prende(Math.round(e.altura / 22.5) * 22.5, -90, 90) : e.altura;
           boneco.desenhar({
             w,
             h,
@@ -342,9 +396,6 @@
           tela.style.height = (h * ponto) / dpr + 'px';
           tela.style.left = Math.round((W - w * ponto) / 2) / dpr + 'px';
           tela.style.top = Math.round((H - h * ponto) / 2) / dpr + 'px';
-          const volta = Math.round(((giro % 360) + 360) % 360) % 360;
-          $('leitura').textContent = `Giro ${volta}° · Altura ${Math.round(altura)}°`;
-          requestAnimationFrame(quadro);
         }
         marcar();
         requestAnimationFrame(quadro);
