@@ -41,7 +41,7 @@ const Cena = (() => {
   // ------------------------------------------------------------ câmera
   // orbita: para que lado olha. inclina: altura da câmera (0 = rente ao chão).
   const camera = { x: 0, y: 0, z: 1, orbita: 3.78, inclina: 0.74, dist: 60, largura: 1, altura: 1 };
-  const INCLINA = { min: 0.5, max: 1.3 };
+  const INCLINA = { min: -0.7, max: 1.3 };
   let R = [1, 0, 0],
     U = [0, 0, 1],
     D = [0, -1, 0],
@@ -743,6 +743,77 @@ const Cena = (() => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  // ------------------------------------------------------------ bonecos feitos de sprites
+  const cartaz = programa(
+    `#version 300 es
+    uniform mat4 visao; uniform vec3 meio, lado, cima, puxa;
+    out vec2 uv;
+    void main() {
+      vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+      uv = vec2(c.x, 1. - c.y);
+      c = c * 2. - 1.;
+      vec3 p = meio + lado * c.x + cima * c.y;
+      gl_Position = visao * vec4(p, 1.);
+      vec4 perto = visao * vec4(p + puxa, 1.);
+      if (perto.w > .1) gl_Position.z = perto.z / perto.w * gl_Position.w;
+    }`,
+    `#version 300 es
+    precision highp float;
+    uniform sampler2D foto; uniform vec3 luz; uniform float ferido;
+    in vec2 uv; out vec4 cor;
+    void main() {
+      vec4 t = texture(foto, uv);
+      if (t.a < .5) discard;
+      cor = vec4(min(mix(t.rgb / t.a, vec3(.85, .16, .1), ferido) * luz, 1.), 1.);
+    }`,
+  );
+  const texFotos = new Map();
+  function fotos(q) {
+    for (const o of q.objetos) {
+      if (!o.foto || o.fora) continue;
+      const meio = (o.z || 0) + 0.912;
+      if (!visivel(o.x, o.y, meio, 1.4)) continue;
+      const f = XavierSprites.foto(o.foto, meio, olho),
+        l = XavierSprites.claridade(o.foto, q);
+      gl.useProgram(cartaz.p);
+      gl.activeTexture(gl.TEXTURE2);
+      let tx = texFotos.get(o.foto.id);
+      if (!tx) texFotos.set(o.foto.id, (tx = gl.createTexture()));
+      gl.bindTexture(gl.TEXTURE_2D, tx);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.tela);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const u = cartaz.u,
+        v = [olho[0] - o.x, olho[1] - o.y, olho[2] - meio],
+        n = Math.hypot(...v) || 1;
+      gl.uniformMatrix4fv(u.visao, false, matVisao);
+      gl.uniform1i(u.foto, 2);
+      gl.uniform3f(u.meio, o.x, o.y, meio);
+      gl.uniform3fv(
+        u.lado,
+        f.R.map((a) => a * f.meia),
+      );
+      gl.uniform3fv(
+        u.cima,
+        f.U.map((a) => a * f.meia),
+      );
+      gl.uniform3fv(
+        u.puxa,
+        v.map((a) => (a / n) * f.puxa),
+      );
+      gl.uniform3fv(
+        u.luz,
+        q.ambiente.map((a, i) => a + q.forca * l.sol * 0.55 + l.luzes[i]),
+      );
+      gl.uniform1f(u.ferido, o.ferido);
+      gl.bindVertexArray(vaoVazio);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
   let quadroN = 0,
     ultimas = 0;
   /**
@@ -767,7 +838,7 @@ const Cena = (() => {
         desenharSombra(() => {
           parado(fundura.u);
           for (const { m } of lista) quadra(m, menos);
-          for (const o of q.objetos) if (!o.semSombra) objeto(fundura.u, o, false);
+          for (const o of q.objetos) if (!o.semSombra && !o.foto) objeto(fundura.u, o, false);
         });
       }
     } else if (!ladoSombra) prepararSombra(16);
@@ -804,10 +875,11 @@ const Cena = (() => {
     gl.uniform1f(u.recorta, 1);
     for (const { m, v } of lista) if (v) quadra(m, menos);
     for (const o of q.objetos) {
-      if (o.fora) continue;
+      if (o.fora || o.foto) continue;
       gl.uniform1f(u.recorta, o.recorta ? 1 : 0);
       objeto(u, o, true);
     }
+    fotos(q);
     // ---- brilho das lâmpadas
     if (q.brilhos.length) {
       gl.useProgram(brilho.p);

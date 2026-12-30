@@ -45,7 +45,7 @@ const art = (() => {
     };
   }
   const actors = [
-    ['Xavier', 1.9, '#ad7454', '#555749', '#303a3c', 'curl', 'pack', 0.91],
+    ['Xavier', 1.9, '#c17c59', '#34607a', '#4f4a55', 'curl', 'pack', 0.91],
     ['Leandro', 1.8, '#bd8767', '#803f3b', '#40434d', 'shag', 'glasses', 1],
     ['Mecânico', 1.83, '#906856', '#47696f', '#37464f', 'short', 'overalls', 1],
     ['Enfermeira', 1.67, '#b59375', '#9fa99b', '#4f686c', 'bun', 'badge', 0.88],

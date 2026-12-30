@@ -80,6 +80,7 @@ const PUBLIC = [
   'veiculos.js',
   'cabine.js',
   'olhos.js',
+  'terceira.js',
   'xavier360.js',
   'xavier-sprites.js',
   'teste-xavier.html',

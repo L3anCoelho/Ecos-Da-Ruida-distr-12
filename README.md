@@ -26,9 +26,10 @@ mapa real do bairro (`bairro.js`, dados do OpenStreetMap).
 | `cabine.js`                | carros por dentro: volante, painel, câmbio, rádio e bancos dos 15 veículos, e a câmera do banco              |
 | `luz.js`                   | hora do dia, sol, postes, janelas, faróis e lanterna                                                         |
 | `som.js`                   | sons gerados pelo navegador                                                                                  |
+| `terceira.js`              | câmera em terceira pessoa: atrás do ombro ou do carro, sem atravessar parede                                 |
 | `olhos.js`                 | primeira pessoa a pé: câmera, mira, mouse preso na tela e as mãos                                            |
-| `xavier360.js`             | Xavier em 3D que vira sprite na hora; teste em `teste-xavier.html` (o jogo ainda não usa)                    |
-| `xavier-sprites.js`        | Xavier em sprites por parte do corpo, em `teste-xavier.html` (o jogo ainda não usa)                          |
+| `xavier360.js`             | Xavier em 3D que vira sprite na hora; teste no jogo e em `teste-xavier.html`                                 |
+| `xavier-sprites.js`        | Xavier em sprites por parte do corpo, no jogo e em `teste-xavier.html`                                       |
 | `sala.js`                  | salas online direto entre navegadores (PeerJS)                                                               |
 | `lib/`                     | bibliotecas: PeerJS e Three.js                                                                               |
 | `zumbis.js`                | zumbis: tipos, inteligência artificial, animações e golpe do jogador                                         |

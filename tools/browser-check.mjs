@@ -183,12 +183,12 @@ async function testarBase(URL) {
     await p.eval(isolar);
     for (const k of teclas) await p.key(k, 'keyDown');
     await sleep(250);
-    const a0 = await p.eval('[player.x, player.y, performance.now()]');
+    const a0 = await p.eval('[player.x, player.y, time]');
     await sleep(1000);
-    const a1 = await p.eval('[player.x, player.y, performance.now()]');
+    const a1 = await p.eval('[player.x, player.y, time]');
     for (const k of teclas) await p.key(k, 'keyUp');
     await sleep(100);
-    return Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / ((a1[2] - a0[2]) / 1000);
+    return Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / (a1[2] - a0[2]); // relógio do jogo: não depende da placa de vídeo
   };
   const walk = await velocidade(['d']);
   check('sobrevivente anda (~3,1 m/s)', walk > 2 && walk < 3.6, `${walk.toFixed(2)} m/s`);
@@ -389,7 +389,8 @@ async function testarMundo(URL) {
   ])
     await p.send('Input.dispatchMouseEvent', { type, x, y: 400, button: 'left', buttons: 1, clickCount: 1 });
   await sleep(900);
-  check('arrastar o mouse gira a câmera', Math.abs((await p.eval('Cena.camera.orbita')) - o0) > 0.5);
+  // o clique prende o mouse na tela (se o navegador deixar) e mexer nele já vira a câmera
+  check('mexer o mouse gira a câmera', Math.abs((await p.eval('Cena.camera.orbita')) - o0) > 0.12);
   check(
     'opção de inverter a câmera vale nos dois eixos, dentro e fora do carro, e fica salva',
     await p.eval(`(() => {
@@ -789,9 +790,13 @@ async function testarSala(URL) {
   const lado = `{ const r = [...__online.remotes.values()][0]; r.rx = r.x ?? r.rx; let ok = 0;
     for (let t = 0; t < 6.3 && !ok; t += .3) { const x = r.rx + Math.cos(t) * 5, y = r.ry + Math.sin(t) * 5; if (blocked(x, y) || onWater(x, y)) continue;
       player.x = x; player.y = y; ok = Zumbis.linhaLivre ? Zumbis.linhaLivre(player, { x: r.rx, y: r.ry }) : 1; } }`;
-  const atirar = (certo) =>
-    a.eval(`(() => { const r = [...__online.remotes.values()][0]; face = [r.rx - player.x, r.ry - player.y].map((n) => (n / Math.hypot(r.rx - player.x, r.ry - player.y)) * ${certo ? 1 : -1});
-      Zumbis.socar(true); return 1; })()`);
+  // mira como quem joga: vira a câmera (que fica meio metro ao lado do ombro) e atira
+  const atirar = async (certo) => {
+    await a.eval(`(() => { const r = [...__online.remotes.values()][0], dx = r.rx - player.x, dy = r.ry - player.y;
+      inclinaAlvo = 0.1; orbitaAlvo = Math.atan2(dx, -dy) - Math.atan(0.5 / Math.hypot(dx, dy)) + ${certo ? 0 : Math.PI}; return 1; })()`);
+    await sleep(700);
+    await a.eval('Zumbis.socar(true); true');
+  };
   await b.eval('health = 100; contact = 0; true');
   await a.eval(`Mochila.equipar('pistola'); Mochila.recarregar(); ${lado} true`);
   await sleep(1800);
@@ -922,13 +927,16 @@ async function testarCabine(URL) {
   check(
     'C volta para a câmera de fora',
     await a.eval(
-      '!Cabine.ativa() && Cena.camera.dist > 10 && Math.hypot(Cena.camera.x - player.x, Cena.camera.y - player.y) < 6',
+      '!Cabine.ativa() && Terceira.ativa() && Math.hypot(Cena.camera.x - player.x, Cena.camera.y - player.y) > 2',
     ),
   );
   await b.hold(['e'], 60);
   await b.waitFor('!Mundo.carro()', 3000);
   await sleep(300);
-  check('descer do carro volta para a câmera de fora', await b.eval('!Cabine.ativa() && !eraPorDentro'));
+  check(
+    'descer do carro volta para a câmera de fora',
+    await b.eval('!Cabine.ativa() && eraPorDentro === "terceira"'),
+  );
   check(
     'sem erros no console (cabine)',
     a.errors.length === 0 && b.errors.length === 0,
@@ -943,6 +951,12 @@ async function testarOlhos(URL) {
   await p.eval(LEVE);
   await p.eval(
     "for (const z of infected) z.estado = 'morto', z.deadT = 99; Mundo.hora = 10; Mochila.guardar('pistola', 1); true",
+  );
+  check(
+    'a câmera normal fica atrás do personagem, que aparece em sprites',
+    await p.eval(`(() => { const d = Math.hypot(Cena.camera.x - player.x, Cena.camera.y - player.y), [fx, fy] = Terceira.frente();
+      const atras = (player.x - Cena.camera.x) * fx + (player.y - Cena.camera.y) * fy;
+      return Terceira.ativa() && atras > 0.5 && d < 6 && Cena.camera.z < 4 && objetosDaCena(0, player).some((o) => o.foto && !o.fora); })()`),
   );
   await p.hold(['p'], 60);
   await sleep(500);
@@ -1006,7 +1020,7 @@ async function testarOlhos(URL) {
   check(
     'P volta para a câmera de fora',
     await p.eval(
-      "!Olhos.ativa() && Cena.camera.dist > 8 && !document.documentElement.classList.contains('olhos')",
+      "!Olhos.ativa() && Terceira.ativa() && !document.documentElement.classList.contains('olhos')",
     ),
   );
   check(
@@ -1293,7 +1307,7 @@ async function testarVisual(URL) {
     await p.eval(`(() => { ${ir(262, -60, 36)}
       const c = Cenario3D._teste.camera(), m = c.projectionMatrix.clone().multiply(c.matrixWorldInverse).elements, a = Cena.camera;
       let pior = 0;
-      for (const [x, y, z] of [[262, -60, 0], [270, -52, 2], [255, -70, 5], [262, -45, 1]]) {
+      for (const [x, y, z] of [[1, 0, 0], [8, 3, 2], [15, -4, 5], [25, 6, 1]].map(([f, l, z]) => { const [fx, fy] = Terceira.frente(); return [262 + fx * f - fy * l, -60 + fy * f + fx * l, z]; })) {
         const v = [x, z, y], q = [0, 1, 3].map((i) => m[i] * v[0] + m[4 + i] * v[1] + m[8 + i] * v[2] + m[12 + i]);
         const [u, w] = Cena.naTela(x, y, z);
         pior = Math.max(pior, Math.hypot((q[0] / q[2] / 2 + 0.5) * a.largura - u, (0.5 - q[1] / q[2] / 2) * a.altura - w));

@@ -2054,6 +2054,88 @@ const Cenario3D = (() => {
     }
   }
 
+  // ---------------------------------------------------------- bonecos feitos de sprites
+  const cartazes = new Map();
+  function fazerCartaz(tela) {
+    // a versão reduzida do Three.js só traz as texturas de dados: a comum é a classe-mãe delas
+    const Textura = Object.getPrototypeOf(THREE.DataTexture),
+      t = new Textura(tela);
+    t.premultiplyAlpha = true;
+    t.magFilter = 1003; /* NearestFilter */
+    t.minFilter = 1008; /* LinearMipmapLinearFilter */
+    t.generateMipmaps = true;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const m = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: {
+          tFoto: { value: t },
+          uMeio3: { value: new THREE.Vector3() },
+          uLado3: { value: new THREE.Vector3() },
+          uCima3: { value: new THREE.Vector3() },
+          uPuxa: { value: new THREE.Vector3() },
+          uLuz3: { value: new THREE.Vector3() },
+          uFerido: { value: 0 },
+        },
+        vertexShader: `
+          uniform vec3 uMeio3, uLado3, uCima3, uPuxa; varying vec2 vUvF;
+          void main() {
+            vUvF = position.xy * .5 + .5;
+            vec3 p = uMeio3 + uLado3 * position.x + uCima3 * position.y;
+            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+            vec4 perto = projectionMatrix * viewMatrix * vec4(p + uPuxa, 1.);
+            if (perto.w > .1) gl_Position.z = perto.z / perto.w * gl_Position.w;
+          }`,
+        fragmentShader: `
+          uniform sampler2D tFoto; uniform vec3 uLuz3; uniform float uFerido; varying vec2 vUvF;
+          void main() {
+            vec4 t = texture2D(tFoto, vUvF);
+            if (t.a < .5) discard;
+            vec3 cr = pow(mix(t.rgb / t.a, vec3(.85, .16, .1), uFerido), vec3(2.2)) * uLuz3;
+            cr = cr * (1. + cr * .11) / (1. + cr);
+            gl_FragColor = vec4(sqrt(max(cr * 1.55, 0.)), .2);
+          }`,
+      }),
+    );
+    m.frustumCulled = false;
+    cena.add(m);
+    return m;
+  }
+  function pintarCartazes(q, v) {
+    for (const m of cartazes.values()) m.visible = false;
+    for (const o of q.objetos) {
+      if (!o.foto || o.fora) continue;
+      const casa = q.menosCasa === null ? null : houses[q.menosCasa],
+        meio = (o.z || 0) + 0.912 + (casa && inside(casa.p, o.x, o.y) ? CHAO - 0.07 : altura(o.x, o.y));
+      if (!Cena.visivel(o.x, o.y, meio, 1.4)) continue;
+      const f = XavierSprites.foto(o.foto, meio, v.olho),
+        l = XavierSprites.claridade(o.foto, q);
+      let m = cartazes.get(o.foto.id);
+      if (!m) cartazes.set(o.foto.id, (m = fazerCartaz(f.tela)));
+      const u = m.material.uniforms,
+        e = [v.olho[0] - o.x, v.olho[2] - meio, v.olho[1] - o.y],
+        n = Math.hypot(...e) || 1;
+      m.visible = true;
+      u.tFoto.value.needsUpdate = true;
+      u.uMeio3.value.set(o.x, meio, o.y);
+      u.uLado3.value.set(f.R[0], f.R[2], f.R[1]).multiplyScalar(f.meia);
+      u.uCima3.value.set(f.U[0], f.U[2], f.U[1]).multiplyScalar(f.meia);
+      u.uPuxa.value.set(...e).multiplyScalar(f.puxa / n);
+      const luz = ['r', 'g', 'b'].map(
+        (c, i) =>
+          (sol.color[c] * sol.intensity * 0.5 * l.sol +
+            ceu.color[c] * ceu.intensity * 0.75 +
+            l.luzes[i] * 5.4) /
+          Math.PI,
+      );
+      u.uLuz3.value.set(...luz);
+      u.uFerido.value = o.ferido;
+    }
+  }
+
   // ---------------------------------------------------------- manchas no chão e brilho das lâmpadas
   const MANCHAS = 260;
   let malhaMancha, malhaBrilho;
@@ -2379,6 +2461,7 @@ const Cenario3D = (() => {
     if (U.uComodoN.value) paredes.forEach(([x, y], i) => U.uComodo.value[i].set(x, y));
     iluminar(q, v);
     espalhar(q);
+    pintarCartazes(q, v);
     pintarManchas();
     pintarBrilhos(q.brilhos, v);
     if (!aquecido) aquecer();

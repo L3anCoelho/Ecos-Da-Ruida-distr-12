@@ -1,4 +1,4 @@
-// Xavier feito de sprites por parte do corpo (página teste-xavier.html).
+// Xavier feito de sprites por parte do corpo (no jogo e na página teste-xavier.html).
 //
 // É a técnica que o Stonelab Studio contou usar no EthrA: cada parte do corpo é um sprite próprio, com
 // uma imagem para cada lado, sempre virado para a câmera e preso num esqueleto 3D que faz a animação.
@@ -379,6 +379,37 @@ const XavierSprites = (() => {
     };
   }
 
+  // o que ele segura, preso na mão direita: só aparece quando o jogo pede
+  const naMao = (centro, formas) => ({ osso: 6, centro, impar: true, bias: 1.4, formas });
+  const madeira = (x, y, z, f, u) => 'o' + (f === 'cima' ? 4 : u < 0.5 ? 3 : 2);
+  const taco = [0, 2, 0, 0.9, 8.5, 0.9, 6, madeira];
+  const ITENS = {
+    bastao: naMao([6.7, 6, 10.6], [taco]),
+    pregos: naMao(
+      [6.7, 6, 10.6],
+      [
+        [0, 7, 0, 2.2, 0.5, 0.5, 6, () => 't3'],
+        [0, 9, 0, 0.5, 0.5, 2.2, 6, () => 't4'],
+        [0, 5, 0, 0.5, 0.5, 2.2, 6, () => 't3'],
+        taco,
+      ],
+    ),
+    pistola: naMao(
+      [6.7, 0.8, 8.4],
+      [
+        [0, 0.8, -1, 0.9, 1, 3.4, 6, () => 'g3'],
+        [0, -0.8, 1, 0.8, 1.6, 0.9, 6, () => 'g1'],
+      ],
+    ),
+    lanterna: naMao(
+      [6.7, 0.4, 8.4],
+      [
+        [0, 0, 0.6, 0.9, 0.9, 2.6, 5, () => 'g3'],
+        [0, 0, -2.6, 1.3, 1.3, 0.9, 5, (x, y, z, f) => (f === 'baixo' ? 'w4' : 't3')],
+      ],
+    ),
+  };
+
   // ====================================================================== sprites
   const eixos = (g, a) => {
     const [sg, cg, sa, ca] = [Math.sin(g), Math.cos(g), Math.sin(a), Math.cos(a)];
@@ -400,12 +431,15 @@ const XavierSprites = (() => {
     const chave = nome + ig + '/' + ia;
     let tela = guardados.get(chave);
     if (tela) return tela;
-    const parte = PARTES[nome],
+    const parte = PARTES[nome] || ITENS[nome],
       { dir, cima, olho } = eixos(ig * PASSO, ia * PASSO),
       sol = [0, 1, 2].map((k) => -dir[k] * 0.45 + cima[k] * 0.7 + olho[k] * 0.55),
       cor = new Array(L * L).fill(null);
     perfil = Math.abs(Math.sin(ig * PASSO)) > 0.9;
-    const meio = L / 2 - (parte.impar ? 0 : 0.5);
+    const meio = L / 2 - (parte.impar ? 0 : 0.5),
+      raio2 = Math.max(
+        ...parte.formas.map((f) => Math.hypot(...[0, 1, 2].map((k) => Math.abs(f[k]) + f[k + 3] * 1.2)) ** 2),
+      );
     const dentro = (f, x, y, z) => {
       const q = f[6];
       const beira = f[7] === cachos || f[7] === tufo ? (mecha(x - f[0], y - f[1], z - f[2]) - 0.4) * 0.5 : 0;
@@ -420,11 +454,19 @@ const XavierSprites = (() => {
       for (let i = 0; i < L; i++) {
         const a = i - meio,
           b = meio - j;
+        if (a * a + b * b > raio2) continue;
         achou: for (let t = 12; t > -12; t -= 0.2) {
           const x = dir[0] * a + cima[0] * b + olho[0] * t,
             y = dir[1] * a + cima[1] * b + olho[1] * t,
             z = dir[2] * a + cima[2] * b + olho[2] * t;
           for (const f of parte.formas) {
+            // longe da caixa da peça nem faz a conta
+            if (
+              Math.abs(x - f[0]) > f[3] * 1.2 ||
+              Math.abs(y - f[1]) > f[4] * 1.2 ||
+              Math.abs(z - f[2]) > f[5] * 1.2
+            )
+              continue;
             if (dentro(f, x, y, z) > 1) continue;
             const [cx, cy, cz, fa, fb, fc, q, pinta] = f,
               [px, py, pz] = [x - cx, y - cy, z - cz],
@@ -565,6 +607,163 @@ const XavierSprites = (() => {
   };
   const ALVO = 18;
 
+  /** As partes do corpo vistas daqui: imagem, lugar, tombo e distância de cada uma. */
+  function partes(o, ponto) {
+    const { dir, cima, olho } = eixos(o.giro, o.altura),
+      ossos = Xavier360.pose(o.modo, o.fase, CORPO, o.bracos),
+      lista = [],
+      pecas = Object.entries(PARTES);
+    if (ITENS[o.item]) pecas.push([o.item, ITENS[o.item]]);
+    for (const [nome, q] of pecas) {
+      const B = ossos[q.osso],
+        c = q.centro,
+        p = ponto([0, 4, 8].map((i) => B[i] * c[0] + B[i + 1] * c[1] + B[i + 2] * c[2] + B[i + 3]));
+      // de que lado a câmera vê esta parte
+      const e = [0, 1, 2].map((i) => B[i] * olho[0] + B[4 + i] * olho[1] + B[8 + i] * olho[2]),
+        alt = Math.asin(Math.max(-1, Math.min(1, e[2]))),
+        gir = Math.atan2(e[0], e[1]),
+        u = eixos(gir, alt).cima,
+        // e quanto ela está tombada na tela
+        w = [0, 4, 8].map((i) => B[i] * u[0] + B[i + 1] * u[1] + B[i + 2] * u[2]),
+        tomba = Math.atan2(
+          w[0] * dir[0] + w[1] * dir[1] + w[2] * dir[2],
+          w[0] * cima[0] + w[1] * cima[1] + w[2] * cima[2],
+        );
+      lista.push({
+        p: p[2] + (q.bias || 0) * (nome === 'cabeca' ? Math.cos(o.altura - 0.4) : 1),
+        img: sprite(nome, ((Math.round(gir / PASSO) % 24) + 24) % 24, Math.round(alt / PASSO)),
+        x: p[0],
+        y: p[1],
+        tomba,
+        meio: L / 2 + (q.impar ? 0.5 : 0),
+      });
+    }
+    return lista;
+  }
+  const colar = (g, i, k) => {
+    const [s, c] = [Math.sin(i.tomba) * k, Math.cos(i.tomba) * k];
+    g.setTransform(c, s, -s, c, i.x, i.y);
+    g.drawImage(i.img, -i.meio, -i.meio);
+  };
+
+  // ====================================================================== para o jogo
+  // O boneco inteiro numa imagem quadrada, sem fundo: a cena.js e o cenario3d.js mostram ela em pé,
+  // virada para a câmera. LADO: medidas do boneco que cabem na imagem; METRO: metros por medida.
+  const LADO = 64,
+    METRO = 1.9 / 37.5;
+  /** o: { giro, altura, modo, fase, bracos, item }. A tela tem k pontos por pixel do sprite. */
+  function compor(tela, o, k = tela.width / LADO) {
+    if (!cores.pele) pintarCores();
+    const g = tela.getContext('2d'),
+      { dir, cima, olho } = eixos(o.giro, o.altura);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, tela.width, tela.height);
+    g.imageSmoothingEnabled = false;
+    partes(o, (p) => {
+      const z = p[2] - ALVO;
+      return [
+        tela.width / 2 + (p[0] * dir[0] + p[1] * dir[1]) * k,
+        tela.height / 2 - (p[0] * cima[0] + p[1] * cima[1] + z * cima[2]) * k,
+        p[0] * olho[0] + p[1] * olho[1] + z * olho[2],
+      ];
+    })
+      .sort((a, b) => a.p - b.p)
+      .forEach((i) => colar(g, i, k));
+  }
+  const retratos = new Map();
+  /** Endereço da imagem do retrato, num dos 24 lados. */
+  function retrato(angulo) {
+    if (!retratos.has(angulo)) {
+      const t = document.createElement('canvas');
+      t.width = t.height = 176;
+      compor(t, { giro: angulo * PASSO, altura: 0.1, modo: 'parado', fase: 0 }, 4);
+      retratos.set(angulo, t.toDataURL());
+    }
+    return retratos.get(angulo);
+  }
+
+  /** Prepara aos poucos, nas folgas, as imagens das alturas mais comuns: girar a câmera não engasga. */
+  function preparar() {
+    const fila = [];
+    for (const ia of [1, 0, 2, 3, -1])
+      for (let ig = 0; ig < 24; ig++) for (const nome of Object.keys(PARTES)) fila.push([nome, ig, ia]);
+    const folga = window.requestIdleCallback || ((f) => setTimeout(f, 60));
+    const passo = () => {
+      const fim = performance.now() + 5;
+      while (fila.length && performance.now() < fim) sprite(...fila.shift());
+      if (fila.length) folga(passo);
+    };
+    if (!cores.pele) pintarCores();
+    folga(passo);
+  }
+
+  // O que o jogo mostra: uma imagem por boneco, refeita quando aparece na tela.
+  const fotos = new Map();
+  /** f: { id, x, y, fx, fy, modo, fase, bracos, item }, meio: altura do meio do corpo. */
+  function foto(f, meio, olhoDaCamera) {
+    let t = fotos.get(f.id);
+    if (!t) {
+      t = { tela: document.createElement('canvas') };
+      t.tela.width = t.tela.height = 256;
+      fotos.set(f.id, t);
+    }
+    const v = [olhoDaCamera[0] - f.x, olhoDaCamera[1] - f.y, olhoDaCamera[2] - meio],
+      n = Math.hypot(...v) || 1,
+      lado = [-f.fy, f.fx],
+      e = [(v[0] * lado[0] + v[1] * lado[1]) / n, (v[0] * f.fx + v[1] * f.fy) / n],
+      giro = Math.atan2(e[0], e[1]),
+      altura = Math.asin(v[2] / n),
+      { dir, cima } = eixos(giro, altura),
+      noMapa = (a) => [a[0] * lado[0] + a[1] * f.fx, a[0] * lado[1] + a[1] * f.fy, a[2]];
+    compor(t.tela, { ...f, giro, altura });
+    // R e U: para onde vão os lados da imagem no mapa; puxa: quanto vem para a frente,
+    // para o chão não cortar os pés
+    return Object.assign(t, {
+      R: noMapa(dir),
+      U: noMapa(cima),
+      meia: (LADO / 2) * METRO,
+      puxa: 0.18 + Math.max(0, -v[2] / n) * 0.9,
+    });
+  }
+  let sombraEm = new Map();
+  /** Luz que chega no boneco: { sol (0 a 1), luzes: [r, g, b] }, com paredes e casas barrando. */
+  function claridade(f, q) {
+    let s = sombraEm.get(f.id);
+    if (!s || Math.abs(q.tempo - s.t) > 0.15) {
+      let sol = q.menosCasa === null ? 1 : 0.08;
+      if (sol === 1 && q.sol[2] > 0.03)
+        for (let d = 0.5; d < 40 && sol === 1; d += 0.6) {
+          const [x, y, z] = [f.x + q.sol[0] * d, f.y + q.sol[1] * d, 1 + q.sol[2] * d];
+          if (z > 14) break;
+          if (nearby([x, y, x, y]).some((o) => o.type === 'house' && z < o.h && inside(o.p, x, y)))
+            sol = 0.12;
+        }
+      s = { t: q.tempo, alvo: sol, sol: s ? s.sol : sol };
+      sombraEm.set(f.id, s);
+    }
+    s.sol += (s.alvo - s.sol) * 0.15;
+    const soma = [0, 0, 0];
+    for (const l of q.luzes) {
+      const dx = f.x - l.x,
+        dy = f.y - l.y,
+        dp = Math.hypot(dx, dy) || 0.001,
+        d = Math.hypot(dp, l.z - 1);
+      if (d > l.R) continue;
+      let k = 1 - d / l.R;
+      k *= k * (1 + 1.2 * k) * 0.7;
+      if (l.abre !== undefined && l.abre > -1.5) {
+        const c = (dx * l.dx + dy * l.dy) / dp;
+        k *= Math.max(0, Math.min(1, (c - l.abre) / ((1 - l.abre) * 0.45))) * 1.6;
+      }
+      if (l.paredes && k > 0) {
+        const i = Math.floor((Math.atan2(dy, dx) / (Math.PI * 2) + 0.5) * Cena.RAIOS) & (Cena.RAIOS - 1);
+        if (l.paredes[i] + 0.4 < dp) k = 0;
+      }
+      for (let i = 0; i < 3; i++) soma[i] += l.cor[i] * l.forca * k;
+    }
+    return { sol: s.sol, luzes: soma.map((n) => Math.min(2, n)) };
+  }
+
   function criar(tela) {
     const g = tela.getContext('2d');
     pintarCores();
@@ -646,31 +845,7 @@ const XavierSprites = (() => {
             lista.push({ p: p[2], mato: m, x: p[0], y: p[1], cor: tinge(verde[m.cor], LUZ[luz].chao) });
           }
         }
-        const ossos = Xavier360.pose(o.modo, o.fase, CORPO);
-        for (const [nome, q] of Object.entries(PARTES)) {
-          const B = ossos[q.osso],
-            c = q.centro,
-            p = ponto([0, 4, 8].map((i) => B[i] * c[0] + B[i + 1] * c[1] + B[i + 2] * c[2] + B[i + 3]));
-          // de que lado a câmera vê esta parte
-          const e = [0, 1, 2].map((i) => B[i] * olho[0] + B[4 + i] * olho[1] + B[8 + i] * olho[2]),
-            alt = Math.asin(Math.max(-1, Math.min(1, e[2]))),
-            gir = Math.atan2(e[0], e[1]),
-            u = eixos(gir, alt).cima,
-            // e quanto ela está tombada na tela
-            w = [0, 4, 8].map((i) => B[i] * u[0] + B[i + 1] * u[1] + B[i + 2] * u[2]),
-            tomba = Math.atan2(
-              w[0] * dir[0] + w[1] * dir[1] + w[2] * dir[2],
-              w[0] * cima[0] + w[1] * cima[1] + w[2] * cima[2],
-            );
-          lista.push({
-            p: p[2] + (q.bias || 0) * (nome === 'cabeca' ? Math.cos(o.altura - 0.4) : 1),
-            img: sprite(nome, ((Math.round(gir / PASSO) % 24) + 24) % 24, Math.round(alt / PASSO)),
-            x: p[0],
-            y: p[1],
-            tomba,
-            meio: L / 2 + (q.impar ? 0.5 : 0),
-          });
-        }
+        lista.push(...partes(o, ponto));
         lista.sort((a, b) => a.p - b.p);
         for (const i of lista) {
           if (i.mato) {
@@ -679,14 +854,12 @@ const XavierSprites = (() => {
             g.fillStyle = i.cor;
             g.fillRect(-0.5 * k, -a, k, a);
           } else {
-            const [s, c] = [Math.sin(i.tomba) * k, Math.cos(i.tomba) * k];
-            g.setTransform(c, s, -s, c, i.x, i.y);
-            g.drawImage(i.img, -i.meio, -i.meio);
+            colar(g, i, k);
           }
         }
         g.setTransform(1, 0, 0, 1, 0, 0);
       },
     };
   }
-  return { criar, PARTES: Object.keys(PARTES), sprite };
+  return { criar, preparar, retrato, foto, claridade, PARTES: Object.keys(PARTES), sprite };
 })();

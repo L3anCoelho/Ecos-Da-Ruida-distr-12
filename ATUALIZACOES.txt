@@ -20,7 +20,40 @@ arquivo e colocar o mesmo número no "package.json". Versões antigas não se ap
 
 
 ------------------------------------------------
-VERSÃO 0.5.0 — 30/12/2026   (ATUAL)
+VERSÃO 0.6.0 — 30/12/2026   (ATUAL)
+Xavier de sprites no jogo e câmera em terceira pessoa
+------------------------------------------------
+
+NOVO
+- O Xavier do jogo agora é o de sprites por parte do corpo (estilo EthrA):
+  anda, corre, bate, mira, carrega carga e segura bastão, pistola e lanterna.
+  Vale também para quem joga junto com o Xavier e para o retrato no menu.
+- Câmera em terceira pessoa, atrás do ombro. Dirigindo, fica atrás do carro.
+  Ela chega mais perto sozinha quando encosta em parede ou casa.
+
+MUDOU
+- A câmera de cima saiu do jogo (só aparece no fundo da tela inicial).
+- Um clique prende o mouse e mexer nele vira a câmera; clicar ataca o que está
+  na mira. Esc solta o mouse e pausa. No celular, arrastar vira a câmera.
+- Dentro de casa as paredes agora vão até o teto.
+- Continuam iguais: P (primeira pessoa), C (dentro do carro), roda (zoom) e as
+  opções de inverter a câmera.
+
+ARQUIVOS
+- terceira.js (novo), xavier-sprites.js, xavier360.js, personagens.js, jogo.js,
+  olhos.js, zumbis.js, cena.js, cenario3d.js, arte.js, index.html, estilo.css,
+  server/server.js, tools/browser-check.mjs
+
+TESTES
+- npm run test:browser (todas as partes) e npm run test:server.
+- Os testes da câmera e do tiro no amigo foram adaptados à câmera nova.
+
+PROBLEMAS CONHECIDOS
+- Os outros personagens e os infectados continuam com o boneco antigo.
+
+
+------------------------------------------------
+VERSÃO 0.5.0 — 30/12/2026
 Xavier feito de sprites por parte do corpo
 ------------------------------------------------
 

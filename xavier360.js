@@ -364,7 +364,8 @@ const Xavier360 = (() => {
   };
 
   /** Ossos na fase f (0 a 1 = um ciclo de dois passos). */
-  function pose(modo, f, c = CORPO) {
+  /** bracos (opcional): [giro do ombro, dobra do cotovelo] do esquerdo e do direito, no lugar do balanço. */
+  function pose(modo, f, c = CORPO, bracos = null) {
     const w = f * Math.PI * 2,
       corre = modo === 'correndo',
       anda = modo === 'andando' || corre,
@@ -394,13 +395,21 @@ const Xavier360 = (() => {
       [1, 5, 10, w + Math.PI],
     ].forEach(([s, b, q, g]) => {
       const vai = anda ? -Math.sin(g) * (corre ? 0.85 : 0.42) : 0.03;
+      const fixo = bracos && bracos[s < 0 ? 0 : 1];
       m[b] = vezes(
         m[1],
-        giro([s * c.ombro[0], 0, c.ombro[1]], vai + (corre ? -0.1 : 0.05), -s * (0.1 + sopro * 0.01)),
+        giro(
+          [s * c.ombro[0], 0, c.ombro[1]],
+          fixo ? fixo[0] : vai + (corre ? -0.1 : 0.05),
+          fixo ? s * (fixo[2] || 0) : -s * (0.1 + sopro * 0.01),
+        ),
       );
       m[b + 1] = vezes(
         m[b],
-        giro([s * c.cotovelo[0], 0, c.cotovelo[1]], corre ? 1.5 : anda ? 0.38 + vai * 0.35 : 0.2),
+        giro(
+          [s * c.cotovelo[0], 0, c.cotovelo[1]],
+          fixo ? fixo[1] : corre ? 1.5 : anda ? 0.38 + vai * 0.35 : 0.2,
+        ),
       );
       const [coxa, joelho, pe] = perna(g);
       m[q] = vezes(m[0], giro([s * px, 0, pz], coxa, anda ? 0 : -s * 0.05));

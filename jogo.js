@@ -466,6 +466,7 @@ function mover(dt) {
     // no direcional do celular, empurrar pouco anda devagar
     speed = (correndo() ? 5.6 : 3.1) * peso * Math.max(0.4, Math.min(1, len));
   if (!Mochila.mirando && !Olhos.ativa()) face = [vx, vy];
+  if (Mochila.mirando && Terceira.ativa()) face = Terceira.frente();
   move(vx * dt * speed, vy * dt * speed);
   step += dt * speed * 2.6;
 }
@@ -530,7 +531,7 @@ for (const spot of tours) {
 const ZOOM = { min: 10, max: 64 };
 let zoomAlvo = zoom,
   orbitaAlvo = Cena.camera.orbita,
-  inclinaAlvo = Cena.camera.inclina;
+  inclinaAlvo = 0.2; // quanto a câmera olha de cima (negativo: olha para o alto)
 const girarCamera = (rad) => (Cabine.ativa() ? Cabine.virar(rad) : (orbitaAlvo += rad)); // a pé, nas duas câmeras
 const afastar = (passos) =>
   Cabine.ativa()
@@ -616,33 +617,22 @@ screenCanvas.addEventListener('pointermove', (e) => {
   screenCanvas.classList.add('girando');
   const gx = dx * Graficos.v.ladoX,
     gy = dy * Graficos.v.ladoY;
+  if (Terceira.ativa()) {
+    Terceira.virar(gx * 0.0065, gy * 0.004);
+    return;
+  }
   if (Cabine.ativa()) {
     Cabine.virar(gx * 0.005, gy * 0.004);
     return;
   }
-  if (Olhos.ativa()) {
-    Olhos.virar(gx * 0.0055, gy * 0.0045);
-    return;
-  }
-  orbitaAlvo += gx * 0.0065;
-  inclinaAlvo = Math.max(Cena.INCLINA.min, Math.min(Cena.INCLINA.max, inclinaAlvo - gy * 0.004));
+  Olhos.virar(gx * 0.0055, gy * 0.0045);
 });
 function soltarDedo(e) {
   if (!dedos.delete(e.pointerId)) return;
   screenCanvas.classList.remove('girando');
   if (e.type !== 'pointerup' || arrastou >= 6 || dedos.size || janelaAberta()) return;
-  const b = screenCanvas.getBoundingClientRect(),
-    p = Mundo.lugar(),
-    [x, y] = Cena.noChao(e.clientX - b.left, e.clientY - b.top, 0.9),
-    d = Math.hypot(x - p.x, y - p.y);
-  if (Mundo.carro()) return;
-  if (Olhos.ativa()) {
-    // no celular o toque na cena é só para olhar: atacar tem botão
-    if (e.pointerType === 'mouse') Zumbis.socar(true);
-    return;
-  }
-  if (d > 0.3) face = [(x - p.x) / d, (y - p.y) / d];
-  Zumbis.socar(d > 0.3);
+  // no celular o toque na cena é só para olhar: atacar tem botão
+  if (!Mundo.carro() && e.pointerType === 'mouse') Zumbis.socar(true);
 }
 screenCanvas.addEventListener('pointerup', soltarDedo);
 screenCanvas.addEventListener('pointercancel', soltarDedo);
@@ -705,14 +695,15 @@ function objetosDaCena(dt, foco) {
   ].map(([x, y]) => {
     const [a, b] = Cena.noChao(x, y),
       d = Math.hypot(a - foco.x, b - foco.y) || 1,
-      k = Math.min(1, (Cabine.ativa() || Olhos.ativa() ? 190 : 130) / d);
+      k = Math.min(1, ($('menu').open ? 130 : 190) / d);
     return [foco.x + (a - foco.x) * k, foco.y + (b - foco.y) * k];
   });
   const v = box(cantos).map((n, i) => n + (i < 2 ? -9 : 9)),
     dentro = (o) => o.x > v[0] && o.x < v[2] && o.y > v[1] && o.y < v[3];
   const porDentro = Cabine.ativa() && !$('menu').open,
     olhos = Olhos.ativa() && !$('menu').open,
-    miudo = zoom > 13 || porDentro || olhos; // de longe não dá para ver itens nem maçanetas
+    ombro = Terceira.ativa(),
+    miudo = zoom > 13 || porDentro || olhos || ombro; // de longe não dá para ver itens nem maçanetas
   const noite = Luz.escuro() > 0.1;
   for (const o of nearby(v)) {
     if (o.m) {
@@ -763,14 +754,14 @@ function objetosDaCena(dt, foco) {
       );
   }
   // em primeira pessoa a casa tem paredes inteiras, janelas e teto
-  const qual = casa === null ? null : casa + (olhos ? '-inteira' : '');
+  const qual = casa === null ? null : casa + (olhos || ombro ? '-inteira' : '');
   if (qual !== ultimaCasa) {
     if (ultimaCasa !== null) Cena.esquecer('comodo');
     ultimaCasa = qual;
   }
   if (indoors)
     lista.push({
-      m: Cena.modelo('comodo', () => (olhos ? Mundo.casaInteira(casa) : room.malha)),
+      m: Cena.modelo('comodo', () => (olhos || ombro ? Mundo.casaInteira(casa) : room.malha)),
       x: 0,
       y: 0,
     });
@@ -803,7 +794,7 @@ function objetosDaCena(dt, foco) {
   if (!Mundo.carro())
     for (const p of Personagens.objetos(euDesenhado())) {
       // com a câmera nos olhos, o próprio corpo só faz sombra
-      if (olhos) p.fora = p.soSombra = true;
+      if (olhos || (ombro && Terceira.colada)) p.fora = p.soSombra = true;
       lista.push(p);
     }
   return lista;
@@ -836,15 +827,17 @@ function render(dt) {
   Olhos.atualizar();
   const porDentro = Cabine.ativa() && !$('menu').open,
     olhos = Olhos.ativa() && !$('menu').open,
-    modo = porDentro ? 'cabine' : olhos ? 'olhos' : '';
+    ombro = Terceira.ativa(),
+    modo = porDentro ? 'cabine' : olhos ? 'olhos' : ombro ? 'terceira' : '';
   if (modo) {
     if (porDentro) Cabine.mirar(dt, carro);
-    else Olhos.mirar(dt);
+    else if (olhos) Olhos.mirar(dt);
+    else Terceira.mirar(dt);
     recorte = 0;
   } else {
     if (eraPorDentro) o.orbita = orbitaAlvo;
     o.orbita += (orbitaAlvo - o.orbita) * macio;
-    o.inclina += (inclinaAlvo - o.inclina) * macio;
+    o.inclina += (0.74 - o.inclina) * macio;
     Cena.mirar(cx, cy, 0.8, zoom / (1 + abertura));
   }
   if (eraPorDentro !== modo) {
@@ -852,6 +845,7 @@ function render(dt) {
     document.documentElement.classList.toggle('olhos', olhos);
     eraPorDentro = modo;
   }
+  document.documentElement.classList.toggle('terceira', ombro && !carro);
   $('ferido').style.opacity = Math.max(0, contact - 0.3);
   const foco = { x: player.x, y: player.y, z: 0 },
     // olha três pontos: o meio do corpo e um pouco para cada lado
@@ -877,7 +871,9 @@ function render(dt) {
         ? { x: carro.x + carro.dx * 14, y: carro.y + carro.dy * 14 }
         : olhos
           ? { x: player.x + face[0] * 10, y: player.y + face[1] * 10 }
-          : { x: cx, y: cy },
+          : ombro
+            ? { x: cx + Math.sin(o.orbita) * 10, y: cy - Math.cos(o.orbita) * 10 }
+            : { x: cx, y: cy },
       Math.min(110, o.dist * 0.9 + 8),
     );
   if (porDentro && Luz.escuro() > 0.05) {
@@ -1027,6 +1023,7 @@ function frame(now) {
 }
 
 Mundo.iniciar();
+XavierSprites.preparar();
 Mochila.comecar();
 updateUI();
 requestAnimationFrame(frame);

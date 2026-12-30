@@ -17,6 +17,8 @@ const Olhos = (() => {
     soltouEm = -1e9;
 
   const ativa = () => ligada && !Mundo.carro();
+  /** O mouse vira o olhar aqui e na câmera de trás do ombro. */
+  const comMouse = () => ativa() || Terceira.ativa();
   /** Para onde os olhos apontam no mapa. */
   const frente = () => [Math.sin(orbitaAlvo), -Math.cos(orbitaAlvo)];
   const virarPara = ([fx, fy]) => (orbitaAlvo = Math.atan2(fx, -fy));
@@ -31,7 +33,7 @@ const Olhos = (() => {
       olhar.sobe = 0;
       virarPara(face);
       casaAntes = indoors;
-    } else soltarMouse();
+    }
     try {
       localStorage.setItem('varzea.olhos', ligada ? '1' : '0');
     } catch {
@@ -75,7 +77,7 @@ const Olhos = (() => {
       voltar = false;
       return;
     }
-    if (!deProposito && ativa() && !janelaAberta() && document.hasFocus()) {
+    if (!deProposito && comMouse() && !janelaAberta() && document.hasFocus()) {
       soltouEm = performance.now();
       panel('pause');
       voltar = true;
@@ -83,17 +85,20 @@ const Olhos = (() => {
     deProposito = false;
   });
   document.addEventListener('mousemove', (e) => {
-    if (!preso() || !ativa()) return;
+    if (!preso() || !comMouse()) return;
     // alguns navegadores mandam um salto falso ao prender o mouse
     if (Math.abs(e.movementX) > 280 || Math.abs(e.movementY) > 280) return;
     const k = 0.0022 * (olhar.campo / 1.22);
-    virar(e.movementX * k * Graficos.v.ladoX, e.movementY * k * Graficos.v.ladoY);
+    (ativa() ? virar : Terceira.virar)(
+      e.movementX * k * Graficos.v.ladoX,
+      e.movementY * k * Graficos.v.ladoY,
+    );
   });
   /** Clique do mouse na cena. Devolve true se já foi resolvido aqui. */
   function clicou(e) {
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !ativa() || janelaAberta()) return false;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !comMouse() || janelaAberta()) return false;
     if (preso()) {
-      Zumbis.socar(true);
+      if (!Mundo.carro()) Zumbis.socar(true);
       return true;
     }
     if (semPrender) return false;
@@ -263,7 +268,7 @@ const Olhos = (() => {
 
   /** Chamado a cada quadro: solta o mouse quando uma janela abre e prende quando fecha. */
   function atualizar() {
-    const aberta = janelaAberta() || !ativa();
+    const aberta = janelaAberta() || !comMouse();
     if (aberta && preso()) {
       voltar = true;
       soltarMouse();

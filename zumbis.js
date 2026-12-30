@@ -623,8 +623,10 @@ const Zumbis = (() => {
     Mundo.barulho(player.x, player.y, arma.barulho);
     const casa = indoors ? indoors.id : null,
       cone = arma.fogo ? 0.9 : 0.35,
-      olhos = Olhos.ativa();
+      olhos = Olhos.ativa(),
+      ombro = Terceira.ativa() && mirou;
     if (olhos) face = Olhos.frente();
+    else if (ombro) face = Terceira.ate(arma.fogo ? 30 : 8);
     let alvo = null,
       melhor = Infinity;
     const avaliar = (z, gente) => {
@@ -641,6 +643,10 @@ const Zumbis = (() => {
         const lado = Math.abs(dx * face[1] - dy * face[0]),
           alto = Olhos.alturaDaMira(d);
         certeiro = reto > 0 && lado < (Toque.ativo ? 0.45 + d * 0.03 : 0.42) && alto > -0.15 && alto < 2.1;
+      }
+      if (ombro && arma.fogo) {
+        const { lado, alto } = Terceira.naMira(z.x, z.y);
+        certeiro = reto > 0.3 && lado < (Toque.ativo ? 0.45 + d * 0.03 : 0.42) && alto > -0.15 && alto < 2.1;
       }
       const sozinho = !gente && !olhos && arma.fogo && !mirou && d < 14;
       if (!certeiro && !sozinho) return;
